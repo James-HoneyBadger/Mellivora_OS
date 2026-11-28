@@ -1,3 +1,5 @@
+<p align="center"><img src="hb-classic-banner.svg" alt="Mellivora OS — A bare-metal hobby operating system; Honey Badger Universe" width="960"></p>
+
 # Mellivora OS
 
 ![Release](https://img.shields.io/github/v/release/James-HoneyBadger/Mellivora_OS?display_name=tag) ![License](https://img.shields.io/github/license/James-HoneyBadger/Mellivora_OS) ![Platform](https://img.shields.io/badge/platform-x86%20%7C%20QEMU-blue) ![Language](https://img.shields.io/badge/language-NASM%20%2B%20C-informational)
