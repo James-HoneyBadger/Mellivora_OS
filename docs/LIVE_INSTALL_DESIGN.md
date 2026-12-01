@@ -79,4 +79,12 @@ release candidate remain before publication.
 
 ## Browser edition
 
-See docs/ai-prompts/live-install/05-browser-edition.md for the independent v86 feasibility result and browser release gate.
+See docs/ai-prompts/live-install/05-browser-edition.md for the independent v86
+feasibility result and browser release gate. The independent probe (v86
+0.5.494, pinned SeaBIOS/VGA BIOS) reached the kernel's core device, PMM and
+heap init, then the kernel correctly refused v86's family 6 model 7 CPU
+(no fxsr/sse/sse2): the Pentium 4 floor is preserved, never spoofed. A
+same-origin static harness (browser/) with Start/Reset/fullscreen/keyboard
+capture/status/ephemeral-storage/download UI is in place; it is not bootable
+until the family-6 audit lands, and nothing is published without maintainer
+approval.
