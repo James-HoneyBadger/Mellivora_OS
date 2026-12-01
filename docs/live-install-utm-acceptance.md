@@ -60,6 +60,12 @@ failure stops the run; do not claim a later step based on an earlier failure.
 ## Independent emulator and physical PC status
 
 QEMU passes the automated equivalents of steps 1–14 (`make check-live`,
-`make check-install`). UTM and physical PC results are **NOT TESTED** until a
-human completes this matrix; record them here and keep the "development
-candidate" status until the matrix is green and the maintainer has approved.
+`make check-install`). The keyboard condition that originally failed — i8042
+disabled with a USB keyboard attached — is now covered by a QEMU run with
+`-machine pc,i8042=off`, an EHCI controller and a USB keyboard: the boot menu
+is selected, `install` is typed, the wizard is driven with Up/Down/Enter, the
+install verifies (`INSTALL_VERIFIED`) and the installed disk boots. This
+exercises the exact path that wedged the wizard in UTM. UTM and physical PC
+results are still **NOT TESTED** until a human completes this matrix; record
+them here and keep the "development candidate" status until the matrix is
+green and the maintainer has approved.

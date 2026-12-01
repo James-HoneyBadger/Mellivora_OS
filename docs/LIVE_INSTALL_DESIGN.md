@@ -49,7 +49,12 @@ See docs/ai-prompts/live-install/00-KICKOFF.md through 04-restart-and-release.md
 Phase 01: bounded i8042 drain in kernel entry (done), multi-device ATA
 enumeration and boot-device selection (done, tests/test_multidev.py), and
 multi-device qualification (done: sentinel untouched, secondary-master boot,
-UTM CD-on-primary topology, ambiguous-selection refusal).
+UTM CD-on-primary topology, ambiguous-selection refusal). The first-boot 8042
+drain in the shell is bounded too (kernel/shell.inc): with the i8042 disabled
+port 0x64 reads 0xFF forever, and an unbounded drain kept the shell from ever
+reading input. An EHCI host-controller driver (kernel/ehci.inc) now brings up
+a USB keyboard on machines whose only keyboard is a USB keyboard on USB 2.0,
+the condition that originally wedged the installer wizard in UTM.
 Phase 02: genuine live optical boot (done, tests/test_live.py). The disc is a
 file-level archive, not a disk image: install/boot/liveboot.asm loads
 /KERNEL.BIN and /LIVE.ARC from the ISO, reserves a RAM root, and enters
@@ -75,8 +80,12 @@ fallbacks). The installed disk is proven to boot with an empty optical drive
 still configured on the primary channel (the UTM topology) and to persist a
 file across its own reboot. The manual UTM acceptance matrix (ordinary PC IDE,
 CD-on-primary, disk-on-secondary, i8042 disabled) is recorded in
-docs/live-install-utm-acceptance.md and awaits a human run; a reproducible
-release candidate and publication still require maintainer approval.
+docs/live-install-utm-acceptance.md. Its keyboard condition is now automated
+in QEMU: `-machine pc,i8042=off` with an EHCI USB keyboard reaches the shell,
+types through the installer wizard, verifies the install and boots the
+installed disk - the exact path that failed in UTM. The matrix still awaits a
+human run on UTM itself; a reproducible release candidate and publication
+require maintainer approval.
 
 ## Browser edition
 
