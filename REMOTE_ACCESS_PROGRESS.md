@@ -259,10 +259,25 @@ server start.
 
 ### Gate result (host key)
 
-**PASS.** Seed generation + Sett persistence verified across two boots. The
-remaining Phase 04 work is the crypto dispatch ABI (NASM ↔ C module), the
-SSH-2 binary packet transport, authorized-keys provisioning with an explicit
-command allowlist, and the loopback listener service.
+**PASS.** Seed generation + Sett persistence verified across two boots.
+
+### Crypto dispatch ABI (NASM ↔ C module)
+
+The kernel-side sshd is NASM (like the share server), so it needs to drive the
+libsodium in the C module. `c/include/mv/cmod.h` now publishes eight cdecl
+entry points in the module header (X25519 base/mult, SHA-256, HKDF-SHA256,
+Ed25519 keypair/sign/verify, ChaCha20-Poly1305 encrypt/decrypt), implemented in
+`c/kmod/crypto.c` and dispatched by `kernel/cmod.inc` wrappers that translate
+the kernel's register convention into cdecl. `kernel/cmodcheck.inc` runs every
+wrapper against the same published vectors through the boundary; the `cmod`
+command now prints `CRYPTO_OK`, `CMOD_OK` and **`CDISP_OK`**.
+
+### Gate result (dispatch)
+
+**PASS.** All five dispatch groups pass through the cdecl boundary in the
+running kernel. Remaining Phase 04 work: the SSH-2 binary packet transport,
+authorized-keys provisioning with an explicit command allowlist, and the
+loopback listener service.
 
 ## Phase 05 — interactive session and hardening
 

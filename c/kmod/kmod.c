@@ -29,6 +29,22 @@ static const cmod_host *host;
 
 i32 crypto_selftest(void);              /* c/kmod/crypto_selftest.c */
 
+/* c/kmod/crypto.c - the header's crypto entry points. */
+i32 cmod_x25519_base(u8 *pk32, const u8 *sk32);
+i32 cmod_x25519(u8 *out32, const u8 *sk32, const u8 *peer32);
+i32 cmod_hash_sha256(u8 *out32, const u8 *in, u32 len);
+i32 cmod_hkdf_sha256(u8 *out, u32 outlen, const u8 *ikm, u32 ikmlen,
+                     const u8 *salt, u32 saltlen, const u8 *info, u32 infolen);
+i32 cmod_ed25519_keypair(u8 *pk32, u8 *sk64, const u8 *seed32);
+i32 cmod_ed25519_sign(u8 *sig64, u32 *siglen, const u8 *msg, u32 msglen,
+                      const u8 *sk64);
+i32 cmod_ed25519_verify(const u8 *sig64, const u8 *msg, u32 msglen,
+                        const u8 *pk32);
+i32 cmod_aead_encrypt(u8 *c, u32 *clen, const u8 *m, u32 mlen,
+                      const u8 *ad, u32 adlen, const u8 *npub12, const u8 *k32);
+i32 cmod_aead_decrypt(u8 *m, u32 *mlen, const u8 *c, u32 clen,
+                      const u8 *ad, u32 adlen, const u8 *npub12, const u8 *k32);
+
 /* Reasons, in the order the checks run. The kernel prints the code, so a
  * failure names the check that failed instead of "something went wrong". */
 enum {
@@ -390,4 +406,13 @@ const cmod_header cmod_export = {
     cmod_init,
     cmod_selftest,
     "kmod",
+    cmod_x25519_base,
+    cmod_x25519,
+    cmod_hash_sha256,
+    cmod_hkdf_sha256,
+    cmod_ed25519_keypair,
+    cmod_ed25519_sign,
+    cmod_ed25519_verify,
+    cmod_aead_encrypt,
+    cmod_aead_decrypt,
 };

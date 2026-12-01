@@ -2585,6 +2585,7 @@ shell_dispatch_core:
 
 .cmd_cmod:
         call cmod_selftest
+        call cmod_dispatch_report
         ret
 
 .cmd_fpu:

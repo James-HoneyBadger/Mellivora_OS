@@ -1065,6 +1065,7 @@ kernel_entry:
 %include "kernel/syscall.inc"
 %include "kernel/cmdtable.inc"
 %include "kernel/cmod.inc"
+%include "kernel/cmodcheck.inc"
 %include "kernel/rpc.inc"
 %include "kernel/firewall.inc"
 %include "kernel/remote.inc"

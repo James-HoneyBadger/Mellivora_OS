@@ -199,7 +199,7 @@ C_USER_RT_OBJS = $(C_RT_OBJS) $(C_OBJ_DIR)/rt/stdlib.o \
 
 # The kernel module: a C subsystem linked at the cmod slot (kernel/data.inc).
 CMOD_OBJS = $(C_OBJ_DIR)/kmod/kmod.o $(C_OBJ_DIR)/kmod/crypto_selftest.o \
-            $(LIBSODIUM_OBJS) $(C_RT_OBJS)
+            $(C_OBJ_DIR)/kmod/crypto.o $(LIBSODIUM_OBJS) $(C_RT_OBJS)
 CMOD_BLOB = c/build/kmod.bin
 
 # Vendored libsodium core (c/crypto/libsodium/LICENSE, ISC). Only the files the

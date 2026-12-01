@@ -41,6 +41,26 @@ typedef struct {
     i32 (*init)(const cmod_host *);   /* offset 12 */
     i32 (*selftest)(void);            /* offset 16 */
     const char *name;                 /* offset 20 */
+    /* Crypto entry points for the kernel-side sshd. All cdecl; each returns
+     * 0 on success or -1 on failure (verify/decrypt: -1 = bad signature/tag). */
+    i32 (*x25519_base)(u8 *pk32, const u8 *sk32);                /* 24 */
+    i32 (*x25519)(u8 *out32, const u8 *sk32, const u8 *peer32);  /* 28 */
+    i32 (*hash_sha256)(u8 *out32, const u8 *in, u32 len);        /* 32 */
+    i32 (*hkdf_sha256)(u8 *out, u32 outlen,
+                       const u8 *ikm, u32 ikmlen,
+                       const u8 *salt, u32 saltlen,
+                       const u8 *info, u32 infolen);             /* 36 */
+    i32 (*ed25519_keypair)(u8 *pk32, u8 *sk64, const u8 *seed32);/* 40 */
+    i32 (*ed25519_sign)(u8 *sig64, u32 *siglen,
+                        const u8 *msg, u32 msglen, const u8 *sk64); /* 44 */
+    i32 (*ed25519_verify)(const u8 *sig64, const u8 *msg, u32 msglen,
+                          const u8 *pk32);                       /* 48 */
+    i32 (*aead_encrypt)(u8 *c, u32 *clen, const u8 *m, u32 mlen,
+                        const u8 *ad, u32 adlen,
+                        const u8 *npub12, const u8 *k32);        /* 52 */
+    i32 (*aead_decrypt)(u8 *m, u32 *mlen, const u8 *c, u32 clen,
+                        const u8 *ad, u32 adlen,
+                        const u8 *npub12, const u8 *k32);        /* 56 */
 } cmod_header;
 
 #define MV_OFFSETOF(type, field) ((u32)__builtin_offsetof(type, field))
@@ -50,7 +70,7 @@ typedef struct {
 MV_STATIC_ASSERT(sizeof(u32) == 4, u32_size);
 MV_STATIC_ASSERT(sizeof(void *) == 4, pointer_size);
 MV_STATIC_ASSERT(sizeof(cmod_host) == 20, cmod_host_size);
-MV_STATIC_ASSERT(sizeof(cmod_header) == 24, cmod_header_size);
+MV_STATIC_ASSERT(sizeof(cmod_header) == 60, cmod_header_size);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_host, api_version) == 0, cmod_host_api);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_host, size) == 4, cmod_host_size_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_host, add) == 8, cmod_host_add_off);
@@ -62,5 +82,14 @@ MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, size) == 8, cmod_size_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, init) == 12, cmod_init_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, selftest) == 16, cmod_test_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, name) == 20, cmod_name_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, x25519_base) == 24, cmod_x25519_base_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, x25519) == 28, cmod_x25519_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, hash_sha256) == 32, cmod_hash_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, hkdf_sha256) == 36, cmod_hkdf_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, ed25519_keypair) == 40, cmod_keypair_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, ed25519_sign) == 44, cmod_sign_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, ed25519_verify) == 48, cmod_verify_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, aead_encrypt) == 52, cmod_aead_enc_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, aead_decrypt) == 56, cmod_aead_dec_off);
 
 #endif /* MV_CMOD_H */
