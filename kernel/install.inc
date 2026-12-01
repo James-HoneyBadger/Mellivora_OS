@@ -434,6 +434,10 @@ inst_perform:
         call inst_get_capacity
         cmp eax, INSTALL_MIN_SECTORS
         jb .ipf_small
+        call inst_required_sectors
+        jc .ipf_archive_bad
+        cmp [inst_capacity], eax
+        jb .ipf_small
 
         ; The bitmap can address at most HBFS_TOTAL_BLOCKS data blocks (the
         ; 2 GiB ceiling). A larger disk is formatted at that ceiling and the
@@ -442,6 +446,7 @@ inst_perform:
         mov eax, HBFS_TOTAL_BLOCKS
         imul eax, HBFS_SECTORS_PER_BLK
         add eax, HBFS_DATA_START
+        add eax, HBFS_SECTORS_PER_BLK - 1 ; ignore trailing partial block
         cmp ecx, eax
         jbe .ipf_within_ceiling
         mov esi, msg_inst_oversize
@@ -484,7 +489,9 @@ inst_perform:
         ; Create directories and install files one by one from the archive.
         mov esi, wizard_files
         call vga_print
+        mov byte [live_install_progress], 1
         call live_populate
+        mov byte [live_install_progress], 0
         jc .ipf_populate_fail
 
         ; Flush and verify the loader, kernel and filesystem.
@@ -507,6 +514,11 @@ inst_perform:
         clc
         ret
 
+.ipf_archive_bad:
+        mov esi, msg_live_bad
+        call vga_print
+        call serial_print
+        jmp .ipf_fail
 .ipf_small:
         mov esi, msg_inst_small
         call vga_print
@@ -543,6 +555,73 @@ inst_perform:
         stc
         ret
 
+; Compute the required sectors from the archive manifest before touching disk.
+; File allocation rounds up to 4 KiB (at least one block); directories use
+; fixed-size runs. Include the filesystem journal and front matter.
+inst_required_sectors:
+        push ebx
+        push ecx
+        push edx
+        push esi
+        push edi
+        mov esi, [live_arc_base]
+        cmp dword [esi], ARC_MAGIC
+        jne .bad
+        mov ecx, [esi+4]
+        cmp ecx, 4096
+        ja .bad
+        mov edi, esi
+        add edi, [live_arc_size]
+        add esi, 12
+        mov ebx, HBFS_JOURNAL_BLOCKS
+.loop:
+        test ecx, ecx
+        jz .done
+        lea edx, [esi+ARC_HDR]
+        cmp edx, edi
+        ja .bad
+        cmp byte [esi+2], 0
+        je .dir
+        cmp byte [esi+2], 1
+        jne .bad
+        mov eax, [esi+ARC_OFF_SIZE]
+        add eax, HBFS_BLOCK_SIZE-1
+        jc .bad
+        shr eax, 12
+        test eax, eax
+        jnz .add
+        inc eax
+        jmp .add
+.dir:
+        mov eax, HBFS_SUBDIR_BLOCKS
+.add:
+        add ebx, eax
+        jc .bad
+        cmp ebx, HBFS_TOTAL_BLOCKS
+        ja .bad
+        movzx eax, byte [esi]
+        movzx edx, byte [esi+1]
+        lea esi, [esi+eax+ARC_HDR+2]
+        add esi, edx
+        cmp esi, edi
+        ja .bad
+        dec ecx
+        jmp .loop
+.done:
+        lea eax, [ebx*8+HBFS_DATA_START]
+        clc
+        jmp .out
+.bad:
+        stc
+.out:
+        pop edi
+        pop esi
+        pop edx
+        pop ecx
+        pop ebx
+        ret
+
+;-----------------------------------------------------------------------
 ;-----------------------------------------------------------------------
 ; inst_get_capacity - sectors of inst_slot into EAX and inst_capacity
 ;-----------------------------------------------------------------------

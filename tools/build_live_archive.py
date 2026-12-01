@@ -91,9 +91,12 @@ def build(programs_dir: str, out_path: str) -> None:
     for src, name in (("boot.bin", "stage1.bin"), ("stage2.bin", "stage2.bin"),
                       ("kernel.bin", "kernel.bin")):
         path = os.path.join(ROOT, src)
-        if os.path.isfile(path):
-            with open(path, "rb") as f:
-                add_file("/boot", name, f.read())
+        with open(path, "rb") as f:
+            data = f.read()
+        expected = {"stage1.bin": 512, "stage2.bin": 16384}.get(name)
+        if not data or (expected is not None and len(data) != expected):
+            raise ValueError(f"invalid required boot component {path}: {len(data)} bytes")
+        add_file("/boot", name, data)
 
     # Serialize entries, computing data offsets as we go. Entry header layout
     # must match kernel/live.inc: parent_len:u8, name_len:u8, type:u8, rsvd:u8,

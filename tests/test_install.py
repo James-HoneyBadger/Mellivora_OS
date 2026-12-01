@@ -139,9 +139,9 @@ def _run_install(ser: SerialConsole, mon: Monitor, slot: str) -> None:
     mon.send_key("ret")
 
 
-def case_full_install(iso: Path, tmp: str) -> None:
-    print("  install: full install boots the installed disk ...", end=" ", flush=True)
-    target = _blank(tmp, "target.img", 128)
+def case_full_install(iso: Path, tmp: str, size_mb: int = 128) -> None:
+    print(f"  install: {size_mb} MiB full install boots the installed disk ...", end=" ", flush=True)
+    target = _blank(tmp, "target.img", size_mb)
     proc, ser_path, mon_path = _boot(iso, tmp, target)
     try:
         ser = SerialConsole(ser_path)
@@ -149,7 +149,7 @@ def case_full_install(iso: Path, tmp: str) -> None:
         _wait_boot(ser, proc, mon)
         _run_install(ser, mon, "2")
         if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
-            raise AssertionError("install did not verify")
+            raise AssertionError("install did not verify: " + ser.text()[-4000:] + "\n" + mon.screen())
         if not _wait_serial(ser, "Installation complete", 20):
             raise AssertionError("install did not reach completion")
     finally:
@@ -528,6 +528,9 @@ def main() -> int:
 
     workdir = Path(tempfile.mkdtemp(prefix="mellivora-install-"))
     try:
+        if "--size-mib" in args:
+            case_full_install(iso, str(workdir), int(args[args.index("--size-mib") + 1]))
+            return 0
         case_full_install(iso, str(workdir))
         case_boot_menu_install(iso, str(workdir))
         case_keyboard_install(iso, str(workdir))

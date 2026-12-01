@@ -93,6 +93,7 @@ live_populate:
         ; is, and its CRC is over exactly the bytes this run is about to read.
         mov eax, [esi + 4]
         mov [.lp_count], eax
+        mov [.lp_total], eax
         cmp eax, 4096
         ja .lp_bad                      ; a sane ceiling for a live archive
 
@@ -166,6 +167,31 @@ live_populate:
         mov esi, [.lp_next]
         mov [.lp_cur], esi
         dec dword [.lp_count]
+        cmp byte [live_install_progress], 0
+        je .lp_loop
+        mov eax, [.lp_total]
+        sub eax, [.lp_count]
+        test eax, 127
+        jnz .lp_loop
+        mov esi, live_progress_msg
+        call vga_print
+        call serial_print
+        mov eax, [.lp_total]
+        sub eax, [.lp_count]
+        call vga_print_dec
+        mov eax, [.lp_total]
+        sub eax, [.lp_count]
+        call serial_print_dec
+        mov esi, live_progress_of
+        call vga_print
+        call serial_print
+        mov eax, [.lp_total]
+        call vga_print_dec
+        mov eax, [.lp_total]
+        call serial_print_dec
+        mov esi, live_progress_nl
+        call vga_print
+        call serial_print
         jmp .lp_loop
 
 .lp_crc_bad:
@@ -193,3 +219,9 @@ live_populate:
 .lp_size:  dd 0
 .lp_data:  dd 0
 .lp_crc:   dd 0
+
+live_install_progress: db 0
+live_progress_msg: db "  Installed archive entries: ",0
+live_progress_of: db " / ",0
+live_progress_nl: db 10,0
+live_populate.lp_total: dd 0

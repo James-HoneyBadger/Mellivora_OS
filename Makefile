@@ -136,7 +136,7 @@ LIVE_ISO = mellivora-live.iso
 LIVE_ARC = live.arc
 LIVE_ARC_BUILDER = tools/build_live_archive.py
 LIVE_ISO_BUILDER = install/tools/build_live_iso.sh
-LIVE_DEPS = $(KERNEL_BIN) $(LIVE_ARC_BUILDER) $(LIVE_ISO_BUILDER) \
+LIVE_DEPS = $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN) $(LIB_BINS) $(LIVE_ARC_BUILDER) $(LIVE_ISO_BUILDER) \
             install/boot/stage1.asm install/boot/liveboot.asm $(PROG_BINS)
 
 # Populate script
@@ -728,7 +728,7 @@ iso: $(ISO_DISK_IMAGE) $(ISO_TOOLS) $(ISO_DOCS) README.md LICENSE CHANGELOG.md
 # of the OS, assembled from the freshly built programs; the ISO then boots the
 # real kernel from the CD with no hard disk. Not an image copy: the kernel
 # formats a RAM root and populates it file by file.
-$(LIVE_ARC): $(LIVE_ARC_BUILDER) $(PROG_BINS) $(LIB_BINS)
+$(LIVE_ARC): $(LIVE_ARC_BUILDER) $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN) $(PROG_BINS) $(LIB_BINS)
 	@echo "=== Building the live file archive ==="
 	@$(PYTHON) $(LIVE_ARC_BUILDER) $(LIVE_ARC) $(PROG_DIR)
 
