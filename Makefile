@@ -762,6 +762,17 @@ check-install: live
 		INSTALL_ALLOW_SKIP=1 python3 tests/test_install.py --iso $(LIVE_ISO); \
 	fi
 
+# UTM keyboard gate: the machine that originally wedged the installer wizard
+# (i8042 disabled, USB keyboard on an EHCI controller) must reach the shell
+# and run a typed command.
+check-ehci-kbd: live
+	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
+	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
+		echo "  SKIP  EHCI keyboard: no QEMU found"; \
+	else \
+		LIVE_ALLOW_SKIP=1 python3 tests/test_ehci_keyboard.py --iso $(LIVE_ISO); \
+	fi
+
 # Same disc with a 64 MB payload: quicker to download, installs a smaller disk
 iso-lite:
 	@$(MAKE) --no-print-directory iso \
@@ -951,7 +962,7 @@ check-faults: $(POPULATE_STAMP)
 	echo "  PASS  all fault-injection runs"
 
 # Run regression tests (requires full build)
-check: full check-parity check-cmodule check-samples check-boot check-runtime check-multidev check-live check-install check-twovm check-loader check-crypt check-perf check-heap check-desktop check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
+check: full check-parity check-cmodule check-samples check-boot check-runtime check-multidev check-live check-install check-ehci-kbd check-twovm check-loader check-crypt check-perf check-heap check-desktop check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
 	@bash tests/test_build.sh
 	@python3 tests/test_hbfs.py
 

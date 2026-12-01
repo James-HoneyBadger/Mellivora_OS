@@ -40,6 +40,9 @@ jobs:
       - name: Native install gate (file-by-file install and reboot)
         run: make check-install
 
+      - name: UTM keyboard gate (i8042 disabled, EHCI USB keyboard)
+        run: make check-ehci-kbd
+
       - name: Capacity matrix (18 MiB through the 2 GiB ceiling)
         run: python3 tests/test_capacity.py
 
