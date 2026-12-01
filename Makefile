@@ -128,7 +128,7 @@ ISO_DOCS = docs/INSTALL.md docs/USER_GUIDE.md docs/PROGRAMMING_GUIDE.md \
 # Populate script
 POPULATE = python3 populate.py
 
-.PHONY: check-fuzz check-usb all clean run run-32 run-iso run-serial debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
+.PHONY: check-fuzz check-usb all clean run run-32 run-iso run-serial debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-multidev check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
 
 all: $(IMAGE)
 
@@ -719,6 +719,18 @@ check-boot: $(POPULATE_STAMP)
 check-runtime: $(POPULATE_STAMP)
 	@RUNTIME_ALLOW_SKIP=1 bash tests/test_runtime.sh $(IMAGE)
 
+# Phase 01 gate: the multi-device ATA driver. Boots disposable copies with a
+# sentinel on the secondary channel (byte-for-byte unchanged), the disk on the
+# secondary master, the observed UTM CD-on-primary topology, and two disks that
+# both claim a filesystem (refused as ambiguous).
+check-multidev: $(POPULATE_STAMP)
+	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
+	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
+		echo "  SKIP  multi-device: no QEMU found"; \
+	else \
+		python3 tests/test_multidev.py $(IMAGE); \
+	fi
+
 # The M7 exit criterion on two machines: a virtual Ethernet segment joins two
 # QEMU guests running the same image through -snapshot overlays, and one shares
 # a folder, mounts it, writes through it, logs on across the wire, prints to the
@@ -845,7 +857,7 @@ check-faults: $(POPULATE_STAMP)
 	echo "  PASS  all fault-injection runs"
 
 # Run regression tests (requires full build)
-check: full check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap check-desktop check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
+check: full check-parity check-cmodule check-samples check-boot check-runtime check-multidev check-twovm check-loader check-crypt check-perf check-heap check-desktop check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
 	@bash tests/test_build.sh
 	@python3 tests/test_hbfs.py
 

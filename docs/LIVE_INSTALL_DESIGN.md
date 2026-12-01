@@ -15,8 +15,11 @@ Keep old artifacts and test log in that worktree.
   sector reads. Existing installer clones MELLIVORA.IMG; new one must not.
 - stage2.asm: real-mode E820, chunked kernel load, protected-mode entry.
   A live archive needs bounded reserved RAM and distinct handoff.
-- kernel/ata.inc and atadma.inc: primary-master PIO/DMA assumptions.
-  Need explicit device selection; no automatic write fallback.
+- kernel/ata.inc: PIO driver now enumerates all four IDE slots
+  (primary/secondary x master/slave), identifies ATA vs ATAPI, records
+  capacity, logical sector size and LBA48 capability per device, and routes
+  every read/write through one selected boot device; no automatic write
+  fallback. kernel/atadma.inc remains primary-only and unwired.
 - kernel/hbfs.inc: fixed absolute LBAs and formatter uses fixed 2 GiB
   geometry. Writable filesystem version and error handling must be audited.
 - kernel/volume.inc: partition inventory, not general multi-volume mounting.
@@ -36,9 +39,11 @@ never altered without a precise confirmed target.
 
 ## Gates
 See docs/ai-prompts/live-install/00-KICKOFF.md through 04-restart-and-release.md.
-Phase 01 initial change: bounded i8042 drain in kernel entry. Regression
-test and multi-device work are pending. No claim of live boot or native
-installation until observed.
+Phase 01: bounded i8042 drain in kernel entry (done), multi-device ATA
+enumeration and boot-device selection (done, tests/test_multidev.py), and
+multi-device qualification (done: sentinel untouched, secondary-master boot,
+UTM CD-on-primary topology, ambiguous-selection refusal). Live boot and native
+installation remain unclaimed until observed.
 
 ## Browser edition
 

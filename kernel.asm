@@ -183,7 +183,10 @@ KB_DATA             equ 0x60
 KB_STATUS           equ 0x64
 KB_BUFFER_SIZE      equ 256
 
-; ATA PIO ports (primary)
+; ATA PIO ports (primary). The secondary channel's equivalents are added for
+; the multi-device driver; the primary names stay so callers that only ever
+; addressed the first disk (the DMA path, the legacy port numbers) keep their
+; meaning instead of silently changing device.
 ATA_DATA            equ 0x1F0
 ATA_ERROR           equ 0x1F1
 ATA_SECCOUNT        equ 0x1F2
@@ -194,6 +197,29 @@ ATA_DRIVE           equ 0x1F6
 ATA_CMD             equ 0x1F7
 ATA_STATUS          equ 0x1F7
 ATA_CONTROL         equ 0x3F6
+
+; Secondary ATA PIO ports
+ATA_DATA_SEC        equ 0x170
+ATA_ERROR_SEC       equ 0x171
+ATA_SECCOUNT_SEC    equ 0x172
+ATA_LBA_LO_SEC      equ 0x173
+ATA_LBA_MID_SEC     equ 0x174
+ATA_LBA_HI_SEC      equ 0x175
+ATA_DRIVE_SEC       equ 0x176
+ATA_CMD_SEC         equ 0x177
+ATA_STATUS_SEC      equ 0x177
+ATA_CONTROL_SEC     equ 0x376
+
+; Task-file register offsets from the DATA port base of a channel. The DATA
+; register is base+0, so a device record stores the base and every other
+; register is reached by adding one of these.
+ATA_OFF_ERROR       equ 1
+ATA_OFF_SECCOUNT    equ 2
+ATA_OFF_LBA_LO      equ 3
+ATA_OFF_LBA_MID     equ 4
+ATA_OFF_LBA_HI      equ 5
+ATA_OFF_DRIVE       equ 6
+ATA_OFF_CMD         equ 7
 
 ; ATA commands
 ATA_CMD_READ        equ 0x24           ; READ SECTORS EXT (LBA48)

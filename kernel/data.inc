@@ -451,6 +451,21 @@ msg_mouse_absent: db "PS/2 mouse not detected.", 0x0A, 0
 msg_vbe_no:     db "VBE/BGA graphics adapter not found.", 0x0A, 0
 msg_ata_ok:     db "  ATA disk:      ", 0
 msg_ata_none:   db "  ATA disk:      not detected", 0x0A, 0
+msg_ata_pri:    db "  IDE primary ", 0
+msg_ata_sec:    db "  IDE secondary ", 0
+msg_ata_master: db "master: ", 0
+msg_ata_slave:  db "slave: ", 0
+msg_ata_type_ata:    db "ATA disk", 0
+msg_ata_type_atapi:  db "ATAPI (CD-ROM)", 0
+msg_ata_type_unknown: db "unknown device", 0
+msg_ata_dev_none:   db "not present", 0x0A, 0
+msg_ata_comma:  db ", ", 0
+msg_ata_big:    db "> 2 TiB", 0
+msg_ata_ambiguous: db "  ATA: several disks hold a filesystem; none selected (ambiguous boot device)", 0x0A, 0
+msg_ata_slots_ser: db "ATA_SLOTS ", 0
+msg_ata_sel_ser:   db "ATA_SELECT dev=", 0
+msg_ata_amb_ser:   db "ATA_AMBIGUOUS", 0x0A, 0
+msg_ata_none_ser:  db "ATA_NONE", 0x0A, 0
 msg_shutdown_bar: db "===========================================================", 0x0A, 0
 msg_shutdown:   db "  Shutting down Mellivora OS...", 0x0A, 0
 msg_halt:       db "  System halted. You may power off now.", 0x0A, 0
@@ -865,8 +880,12 @@ kb_write_idx:   resd 1
 kb_shift:       resb 1
 
 ata_present:    resb 1
-ata_total_sectors: resq 1      ; 64-bit LBA48 sector count
+ata_total_sectors: resq 1      ; 64-bit LBA48 sector count of the selected device
 ata_identify_buf: resb 512
+ata_dev_count:  resd 1         ; number of ATA disks enumerated
+ata_cur_dev:    resd 1         ; selected device index (0..3) or -1 when none
+ata_scratch_buf: resb 512      ; one-sector scratch for boot-device probing
+ata_dev_table:  resb ATA_DEV_SLOTS * ATA_DEV_RECSIZE
 
 hbfs_super_buf:  resb 512       ; Superblock buffer
 hbfs_dir_buf:    resb HBFS_ROOT_DIR_SIZE  ; Directory buffer (64KB)
