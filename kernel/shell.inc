@@ -254,14 +254,20 @@ shell_main:
         cmp byte [boot_kb_flushed], 0
         jne .read_loop
         mov byte [boot_kb_flushed], 1
-        ; Drain any remaining 8042 output buffer bytes
+        ; Drain any remaining 8042 output buffer bytes. Bounded: a machine
+        ; with the i8042 controller disabled (the UTM topology) makes port 0x64
+        ; read 0xFF forever, so an unbounded drain would never reach the shell.
 .boot_drain:
+        mov ecx, 16
+.boot_drain_loop:
         in al, 0x64
         test al, 1
         jz .boot_drain_done
         in al, 0x60
-        jmp .boot_drain
+        dec ecx
+        jnz .boot_drain_loop
 .boot_drain_done:
+        xor ecx, ecx            ; the character count stays zero
         mov dword [kb_read_idx], 0
         mov dword [kb_write_idx], 0
 

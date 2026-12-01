@@ -728,17 +728,36 @@ put_char:
 ;-----------------------------------------------------------------------
 ; boot_menu - choose Try / Install / Diagnostics / Boot from Hard Disk
 ;
-; Waits indefinitely for an explicit numbered selection. The kernel
-; reads [boot_mode] (0 try, 1 install, 2 diagnostics) from the boot info;
-; 3 is handled here as a chain-load of the first hard disk's MBR.
+; Defaults to Try after BOOT_MENU_TICKS BIOS ticks with no key, so a machine
+; whose BIOS cannot deliver a key (no working keyboard, a headless boot) still
+; boots instead of hanging forever. The kernel reads [boot_mode] (0 try,
+; 1 install, 2 diagnostics) from the boot info; 3 is handled here as a
+; chain-load of the first hard disk's MBR.
 ;-----------------------------------------------------------------------
+BOOT_MENU_TICKS equ 91                  ; ~5 s at 18.2 ticks/s
 
 boot_menu:
         mov si, msg_menu
         call print
+        mov ah, 0x00
+        int 0x1A                        ; CX:DX = BIOS tick count
+        mov [.menu_start], dx
 .menu_wait:
+        mov ah, 0x01
+        int 0x16                        ; ZF=1 when no key is waiting
+        jnz .menu_key
+        mov ah, 0x00
+        int 0x1A
+        mov bx, dx
+        sub bx, [.menu_start]
+        cmp bx, BOOT_MENU_TICKS
+        jb .menu_wait
+.menu_default:
+        mov byte [boot_mode], 0         ; Try (timed out)
+        ret
+.menu_key:
         xor ah, ah
-        int 0x16
+        int 0x16                        ; AL = ASCII
         mov [menu_key_char], al
         cmp al, '1'
         je .menu_default
@@ -749,9 +768,7 @@ boot_menu:
         cmp al, '4'
         je .menu_hd
         jmp .menu_wait
-.menu_default:
-        mov byte [boot_mode], 0         ; Try
-        ret
+.menu_start: dw 0
 .menu_install:
         mov byte [boot_mode], 1
         ret

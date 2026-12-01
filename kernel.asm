@@ -1126,6 +1126,7 @@ kernel_entry:
 %include "kernel/utf8.inc"
 %include "kernel/hbx.inc"
 %include "kernel/lib.inc"
+%include "kernel/ehci.inc"
 %include "kernel/live.inc"
 %include "kernel/install.inc"
 %include "kernel/tls.inc"

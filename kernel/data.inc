@@ -1278,10 +1278,15 @@ fpu_init_image:   resb FPU_AREA_SIZE                  ; fninit image new tasks s
 
 ; USB host controller state
 usb_io_base:      resd 1          ; UHCI controller I/O base (0 = none)
+usb_hc:           resd 1          ; host controller type: 0=UHCI, 1=EHCI
+usb_mmio:         resd 1          ; EHCI MMIO base (0 = none)
+ehci_opbase:      resd 1          ; EHCI operational register base
+ehci_flbase:      resd 1          ; EHCI frame list base address
+ehci_mem:         resd 1          ; EHCI queue heads and transfer descriptors
 usb_ports:        resd 1          ; root hub ports the controller reports
 usb_connected:    resd 1          ; ports with something plugged in
-usb_flbase:       resd 1          ; frame list base address
-usb_mem:          resd 1          ; queue head, descriptors and buffers
+usb_flbase:       resd 1          ; UHCI frame list base address
+usb_mem:          resd 1          ; UHCI queue head, descriptors and buffers
 usb_running:      resd 1          ; 1 once the controller is walking the list
 usb_dev_addr:     resd 1          ; address the enumerated device answers on
 usb_dev_present:  resd 1          ; 1 while an enumerated device is on a port
