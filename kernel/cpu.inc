@@ -271,6 +271,21 @@ cpu_require_pentium4:
         call serial_print
         mov eax, [cpu_model]
         call serial_print_dec
+        ; The exact feature bits, so an unsupported machine names what it is
+        ; missing instead of forcing a guess. This is a diagnostic, not a
+        ; policy change: the refusal below happens either way.
+        mov esi, cpu_unsupported_fxsr
+        call serial_print
+        mov eax, [cpu_has_fxsr]
+        call serial_print_dec
+        mov esi, cpu_unsupported_sse
+        call serial_print
+        mov eax, [cpu_has_sse]
+        call serial_print_dec
+        mov esi, cpu_unsupported_sse2
+        call serial_print
+        mov eax, [cpu_has_sse2]
+        call serial_print_dec
         mov esi, cpu_unsupported_tail
         call serial_print
 .crp_halt:
@@ -347,6 +362,9 @@ cpu_enable_sse:
 ; the data section is meaningful on the failure path.
 cpu_unsupported_msg:  db "CPU_UNSUPPORTED: Mellivora needs a Pentium 4 or later (fxsr+sse+sse2); found family ", 0
 cpu_unsupported_dot:  db " model ", 0
+cpu_unsupported_fxsr: db " fxsr=", 0
+cpu_unsupported_sse:  db " sse=", 0
+cpu_unsupported_sse2: db " sse2=", 0
 cpu_unsupported_tail: db " - halting", 0x0A, 0
 cpu_boot_msg:         db "CPU_P4 ", 0
 cpu_unknown_brand:    db "(no brand string)", 0

@@ -17,13 +17,15 @@ then correctly refuses to run:
 CPU_UNSUPPORTED: Mellivora needs a Pentium 4 or later (fxsr+sse+sse2); found family 6 model 7 - halting
 ```
 
-v86's CPU advertises family 6 model 7, which does not provide the Pentium 4
-feature set the kernel requires. This refusal is deliberate and is preserved:
-the kernel must not be made to spoof capability or run with missing
-instructions. Family-6 modern-CPU compatibility is a separate audit (measure
-CPUID FXSR/SSE/SSE2 and every other required instruction first). Until that
-audit lands, the page will reach the kernel and stop at `CPU_UNSUPPORTED`,
-which is the correct, honest behaviour.
+v86's CPU advertises family 6 model 7 with `fxsr=1 sse=1 sse2=1` — every
+feature the kernel's floor actually needs — but the kernel's `cpu_require_pentium4`
+also requires family >= 15 as a proxy for those features, so it refuses the
+part on family alone. The refusal is deliberate and preserved: the kernel must
+never spoof capability or run with missing instructions. The measured bits and
+the decision are recorded in [CPU-COMPAT.md](CPU-COMPAT.md); changing the floor
+from family to feature-set is a maintainer policy call, not yet made. Until
+then the page reaches the kernel and stops at `CPU_UNSUPPORTED`, which is the
+correct, honest behaviour.
 
 ## Layout
 
