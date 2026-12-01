@@ -1,0 +1,101 @@
+# Mellivora remote access — development journal
+
+Isolated branch: `dev/remote-access-ssh` (worktree `/Users/daddy/Mellivora_OS-remote-access`).
+Main worktree and its running QEMU VM are never modified by this work.
+
+Scope per `docs/ai-prompts/remote-access-ssh/00-KICKOFF.md`: prove host→guest remote
+command execution with existing facilities, then evaluate and (only if feasible and
+adequately secured) implement native SSH-2 interoperability. All work experimental;
+nothing merged/pushed/published without maintainer approval.
+
+## Terminology (used consistently)
+
+- **Serial** — COM1 console over a QEMU serial endpoint (Unix socket or TCP 127.0.0.1).
+- **Native protocol** — the Mellivora share protocol (`MVSH`, `kernel/share.inc`).
+- **Host SSH bridge** — an OpenSSH forced-command bridge on the host (never guest-native).
+- **Guest-native SSH** — an SSH-2 server running inside Mellivora.
+
+## Environment / toolchain baseline
+
+| Item | Value |
+|---|---|
+| Host | macOS 27.3 (arm64, MacStudioM5Max), Darwin xnu 13432 |
+| NASM | 2.16.03 |
+| QEMU | qemu-system-x86_64 10.0.3 |
+| C compiler (guest) | i686-elf-gcc 16.1.0 |
+| C linker (guest) | i686-elf-ld 2.46 (GNU Binutils 2.46.0.20260210) |
+| objcopy / readelf | i686-elf-objcopy 2.46 / i686-elf-readelf 2.46 |
+| Python (host tools) | 3.13.6 |
+| make | GNU Make 3.81 |
+
+Branch base: `f97d162` (Adopt HBCS 1.0 community conduct standard), plus one local
+commit `253eaee` porting the main worktree's Phase 01 build/CI fixes so the branch
+builds and boots green on Apple Silicon.
+
+## Phase 01 — baseline and serial
+
+Status: **complete — gate PASS**.
+
+### Baseline
+
+- `make full` builds in the isolated worktree (its own `mellivora.img`, isolated from the live VM).
+- Boot marker `MELLIVORA_BOOT_OK`, `SHELL_READY` observed via serial.
+- Existing serial facilities: `make run-serial` (TCP 127.0.0.1:4555) and
+  `tools/qemu_drive.py` (Unix-socket test driver). Both drive COM1.
+- New host utility `tools/serial_console.py` (attach / launch / probe) and
+  Make targets `console`, `console-attach`; loopback-only, refuses non-127/8 `--tcp`.
+
+### Decisions
+
+- Serial endpoint bound to loopback only; no listener on LAN/internet.
+- Host console utility is a thin read/write relay over the existing QEMU serial
+  endpoint (Unix socket or TCP), not a new transport.
+- Testing uses this worktree's disposable image; the live VM (main worktree
+  `mellivora.img`, PID 70990) is not copied, locked, or restarted.
+
+### Evidence (this host, disposable worktree image)
+
+`make full` → 386 files populated, exit 0.
+
+`python3 tools/serial_console.py --run mellivora.img --probe "uname -a"`:
+```
+uname -aMellivora honeybadger 3.0.0 #1 SMP i686 i686
+```
+`--probe "hello"`:
+```
+helloHello, World! Welcome to Mellivora OS!
+This program is running in 32-bit protected mode.
+```
+`--probe "tree /docs"` → full directory listing (bin/ games/ Burrows/ samples/ docs/ lib/ …).
+
+Reconnect over `-serial tcp:127.0.0.1:4555` (3 sequential `--tcp` connections
+to one running headless guest) each returned output: `uname -a`, `hello`,
+`uname`. `--run` terminates the guest on exit (cleanup). Live VM PID 70990
+confirmed still running and untouched after all tests.
+
+### Gate result
+
+**PASS.** COM1 command execution proven with a disposable image; boot marker,
+version (`uname -a`) and directory listing (`tree`) observed on serial; reconnect
+and bounded cleanup verified; live VM unaffected. Serial ≠ native SSH, and is
+documented as such in `docs/REMOTE_ACCESS.md`.
+
+## Phase 02 — native protocol client
+
+Status: pending.
+
+## Phase 03 — SSH feasibility and port
+
+Status: pending.
+
+## Phase 04 — native sshd exec
+
+Status: pending.
+
+## Phase 05 — interactive session and hardening
+
+Status: pending.
+
+## Phase 06 — release qualification
+
+Status: pending.
