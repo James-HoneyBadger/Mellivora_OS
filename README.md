@@ -525,7 +525,7 @@ ARM hardware cannot boot Mellivora natively; use QEMU's x86 system emulator on A
 
 ## 📜 License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [GNU GPL version 3 only](LICENSE) (GPL-3.0-only). Previously granted MIT permissions remain valid; see [LICENSE-MIT-LEGACY](LICENSE-MIT-LEGACY).
 
 Copyright (c) 2026 Honey Badger Universe
 

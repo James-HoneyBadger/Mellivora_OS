@@ -174,6 +174,7 @@ cmd_table:
         CMDENT cmd_ifconfig_str, CAT_NETWORK, sum_ifconfig, det_ifconfig
         CMDENT cmd_net_str, CAT_NETWORK, sum_net, det_net
         CMDENT cmd_ping_str, CAT_NETWORK, sum_ping, det_ping
+        CMDENT cmd_ssh_str, CAT_NETWORK, sum_ssh, det_ssh
         times CMD_ENTRY_SIZE db 0
 
 ; Category titles for the grouped `help` listing.
@@ -826,6 +827,10 @@ sum_ping: db "ICMP echo", 0
 det_ping:
         db "ping HOST", 0x0A
         db "  Send echo requests and report replies.", 0x0A, 0
+sum_ssh: db "Native SSH-2 server", 0
+det_ssh:
+        db "ssh start | stop | status", 0x0A
+        db "  Run the built-in SSH-2 server on tcp/22 (off by default).", 0x0A, 0
 
 
 sum_exit: db "Leave the current script or function", 0

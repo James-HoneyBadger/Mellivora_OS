@@ -825,6 +825,7 @@ kernel_entry:
         call ipc_init
         call paging_init
         call vm_init
+        call rng_init
         LOGBOOT LOG_INFO, log_vm
 
         ; The bus has to be enumerated before the second phase can know what is
@@ -961,6 +962,15 @@ kernel_entry:
         ; session 0 exists before anything logs on, and the service manager
         ; starts the boot and system services before the shell is a prompt.
         call sett_boot_load
+        ; Fold the persisted RNG seed in (and store a fresh one) before any
+        ; service or listener can draw on the generator.
+        call rng_load_seed
+        ; The machine's SSH host identity: load the persisted Ed25519 seed or
+        ; generate and persist one, before any listener could sign with it.
+        call ssh_hostkey_ensure
+        ; The SSH authorized keys, from the same hive: empty until the console
+        ; provisions one with `ssh key add`, so logins are default-deny.
+        call ssh_authkeys_load
         ; The interfaces this machine serves, and their bindings under
         ; \RpcControl. Registered after the Sett is loaded, because a binding
         ; is a Sett value and has to be written into the machine hive.
@@ -1050,14 +1060,18 @@ kernel_entry:
 %include "kernel/pe.inc"
 %include "kernel/sett.inc"
 %include "kernel/settx.inc"
+%include "kernel/rng.inc"
+%include "kernel/sshhost.inc"
 %include "kernel/service.inc"
 %include "kernel/session.inc"
 %include "kernel/tasks.inc"
 %include "kernel/syscall.inc"
 %include "kernel/cmdtable.inc"
 %include "kernel/cmod.inc"
+%include "kernel/cmodcheck.inc"
 %include "kernel/rpc.inc"
 %include "kernel/firewall.inc"
 %include "kernel/remote.inc"
 %include "kernel/share.inc"
+%include "kernel/sshd.inc"
 %include "kernel/data.inc"

@@ -274,6 +274,7 @@ cmd_props_str:  db "props", 0
 cmd_gfx_str:    db "gfx", 0
 cmd_ping_str:   db "ping", 0
 cmd_ifconfig_str: db "ifconfig", 0
+cmd_ssh_str:    db "ssh", 0
 cmd_dhcp_str:   db "dhcp", 0
 cmd_arp_str:    db "arp", 0
 cmd_scrsaver_str: db "scrsaver", 0
@@ -1638,7 +1639,7 @@ cmod_blob equ bss_end
         times (CMOD_OFF - ($ - $$)) db 0
 cmod_blob:
         incbin "c/build/kmod.bin"
-%if (($ - $$) > (CMOD_OFF + 0x8000))
-    %error "the C module is larger than its 32 KB slot"
+%if (($ - $$) > (CMOD_OFF + 0x20000))
+    %error "the C module is larger than its 128 KB slot"
 %endif
 %endif ; CMOD_ABSENT

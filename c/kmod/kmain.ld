@@ -20,7 +20,7 @@ SECTIONS
     . = cmod_addr;
 
     .text : {
-        *(.cmod_head)
+        KEEP(*(.cmod_head))
         *(.text .text.*)
     }
 

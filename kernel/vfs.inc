@@ -1359,27 +1359,9 @@ vfs_dev_read:
 .devr_random:
         push ecx
         push edi
-        mov edi, ecx
-        xor ecx, ecx
-.devr_rng_loop:
-        cmp ecx, edx
-        jge .devr_rng_done
-        ; Simple 32-bit Xorshift LFSR
-        mov eax, [dev_rng_state]
-        mov ebx, eax
-        shl ebx, 13
-        xor eax, ebx
-        mov ebx, eax
-        shr ebx, 17
-        xor eax, ebx
-        mov ebx, eax
-        shl ebx, 5
-        xor eax, ebx
-        mov [dev_rng_state], eax
-        stosb
-        inc ecx
-        jmp .devr_rng_loop
-.devr_rng_done:
+        mov edi, ecx                    ; destination buffer
+        mov ecx, edx                    ; byte count
+        call rng_bytes                  ; the BLAKE2b chain (rng.inc)
         pop edi
         pop ecx
         mov eax, edx
@@ -2045,8 +2027,6 @@ dev_dirent_names:
         dd dev_name_urandom
         dd dev_name_tty
         dd dev_name_full
-
-dev_rng_state:      dd 0xDEADBEEF   ; Xorshift PRNG seed
 
 ;=======================================================================
 ; Per-backend close helpers for proc / dev / tmp
