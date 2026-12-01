@@ -476,13 +476,16 @@ and key rotation are documented in `docs/REMOTE_ACCESS.md` §4.
 
 ### Publication (maintainer-approved)
 
-On maintainer instruction ("sync to github, release this"), the branch was
-pushed to the repository's current location (`James-HoneyBadger/MellivoraOS`;
-the old `Mellivora_OS` name redirects) and published as a **pre-release**:
+On maintainer instruction the work was pushed and released at the repository's
+current location (`James-HoneyBadger/MellivoraOS`; the old `Mellivora_OS` name
+redirects):
 
-- Branch: `origin/dev/remote-access-ssh` (head `0afecb6`).
-- Release: tag `remote-access-ssh-rc1`, "Mellivora remote access + native
-  SSH-2 (RC1)", marked pre-release, targeting `dev/remote-access-ssh`.
-- Not merged into `main`.
+- Merged to `main` via PR #2 (SSH work) and PR #3 (version bump).
+- Full release: tag `v15.1.0`, "Mellivora OS v15.1.0 — native SSH-2 remote
+  access", from `main`, marked Latest.
+- OS version bumped to v15.1.0 across the kernel, POSIX `uname`, `neofetch`,
+  app manifests/catalog, Containerfile, docs and CHANGELOG; a fresh boot
+  reports `Mellivora OS v15.1.0 (x86)` over SSH.
+- The earlier `remote-access-ssh-rc1` pre-release was superseded and removed.
 
 
