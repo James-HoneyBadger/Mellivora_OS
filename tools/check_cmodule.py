@@ -29,7 +29,7 @@ ADDR_FILE = ROOT / ".build" / "c" / "kmod.addr"
 BLOB = ROOT / "c" / "build" / "kmod.bin"
 
 KERNEL_BASE = 0x00100000
-SLOT_BYTES = 0x8000           # kernel/data.inc
+SLOT_BYTES = 0x20000          # kernel/data.inc
 CMS_MAGIC = 0x444F4D43        # 'CMOD', little-endian
 CMS_VERSION = 1
 CMS_SIZE = 24                 # sizeof(cmod_header)

@@ -29,8 +29,8 @@ CMS_OFF_TEST    equ 16
 CMS_OFF_NAME    equ 20
 
 ; Host table, passed to init().
-CMH_VERSION     equ 1
-CMH_SIZE        equ 16              ; sizeof(struct cmod_host)
+CMH_VERSION     equ 2
+CMH_SIZE        equ 20              ; sizeof(struct cmod_host)
 
 ;===============================
 ; The host half of the ABI
@@ -40,6 +40,7 @@ cmod_host_table:
         dd CMH_SIZE                 ; size, checked by the module's init
         dd cmod_host_add            ; u32 (*add)(u32, u32)
         dd cmod_host_print          ; void (*print)(const char *)
+        dd cmod_host_randombytes    ; void (*randombytes)(void *buf, u32 len)
 
 ;---------------------------------------
 ; cmod_host_print - vga_print with the C argument convention
@@ -70,6 +71,23 @@ cmod_host_add:
         mov ebx, [esp + 12]
         add eax, ebx
         pop ebx
+        ret
+
+;---------------------------------------
+; cmod_host_randombytes - fill a buffer from the kernel CSPRNG
+;
+; cdecl: void randombytes(void *buf, u32 len). rng_bytes fills EDI with ECX
+; bytes from the BLAKE2b chain and preserves every register, so the boundary
+; is just argument rearrangement plus the two saves the pushes demand.
+;---------------------------------------
+cmod_host_randombytes:
+        push edi
+        push ecx
+        mov edi, [esp + 12]
+        mov ecx, [esp + 16]
+        call rng_bytes
+        pop ecx
+        pop edi
         ret
 
 ;---------------------------------------

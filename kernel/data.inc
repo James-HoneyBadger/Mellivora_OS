@@ -1638,7 +1638,7 @@ cmod_blob equ bss_end
         times (CMOD_OFF - ($ - $$)) db 0
 cmod_blob:
         incbin "c/build/kmod.bin"
-%if (($ - $$) > (CMOD_OFF + 0x8000))
-    %error "the C module is larger than its 32 KB slot"
+%if (($ - $$) > (CMOD_OFF + 0x20000))
+    %error "the C module is larger than its 128 KB slot"
 %endif
 %endif ; CMOD_ABSENT

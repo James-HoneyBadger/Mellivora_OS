@@ -2190,7 +2190,7 @@ so `kernel.bin` is assembled twice: once with `-DCMOD_ABSENT` to measure where
 the slot lands, then with `-DCMOD_ADDR` set to that address, which pads to the
 slot, `incbin`s the blob and refuses to assemble if the address has gone stale.
 The slot sits *after* the BSS so the blob cannot move anything the kernel
-refers to, and it is capped at 32 KB by an assembler assertion. `make
+refers to, and it is capped at 128 KB by an assembler assertion. `make
 check-cmodule` reads the image back and requires the `CMOD` header where the
 build says it is, with the module's `init` and `selftest` pointers inside the
 blob.

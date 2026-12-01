@@ -21,7 +21,7 @@
 #define CMOD_MAGIC   0x444F4D43u /* 'CMOD', little-endian */
 #define CMOD_VERSION 1u
 
-#define CMOD_HOST_API_VERSION 1u
+#define CMOD_HOST_API_VERSION 2u
 
 /* What the kernel offers the module. `size` lets either side refuse a table
  * built against a different header instead of reading past it. */
@@ -30,6 +30,7 @@ typedef struct {
     u32 size;                     /* offset 4  sizeof(cmod_host) */
     u32 (*add)(u32, u32);         /* offset 8  NASM, cdecl */
     void (*print)(const char *);  /* offset 12 NASM, cdecl */
+    void (*randombytes)(void *buf, u32 len); /* offset 16 NASM, cdecl */
 } cmod_host;
 
 /* What the module publishes, at the very start of its blob. */
@@ -48,12 +49,13 @@ typedef struct {
  * boot when they disagree, so a mismatch fails closed and early. */
 MV_STATIC_ASSERT(sizeof(u32) == 4, u32_size);
 MV_STATIC_ASSERT(sizeof(void *) == 4, pointer_size);
-MV_STATIC_ASSERT(sizeof(cmod_host) == 16, cmod_host_size);
+MV_STATIC_ASSERT(sizeof(cmod_host) == 20, cmod_host_size);
 MV_STATIC_ASSERT(sizeof(cmod_header) == 24, cmod_header_size);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_host, api_version) == 0, cmod_host_api);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_host, size) == 4, cmod_host_size_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_host, add) == 8, cmod_host_add_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_host, print) == 12, cmod_host_print_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_host, randombytes) == 16, cmod_host_rng_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, magic) == 0, cmod_magic_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, version) == 4, cmod_version_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, size) == 8, cmod_size_off);

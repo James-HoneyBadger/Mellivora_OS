@@ -210,7 +210,45 @@ authorized-keys provisioning.
 
 ## Phase 04 — native sshd exec
 
-Status: pending.
+Status: **in progress — audited crypto foundation landed and self-tested**.
+
+### Crypto foundation (first gate)
+
+Vendored **libsodium 1.0.20** core (ISC, `c/crypto/libsodium/LICENSE`) into the
+kernel C module and proved it in ring 0 against published vectors:
+
+- `c/crypto/libsodium/` — the vendored sources (Ed25519 ref10 + core, X25519
+  ref10, ChaCha20-Poly1305, SHA-256/512, HMAC-SHA256, HKDF-SHA256, verify,
+  utils) and the full public/private header tree. The generic dispatchers
+  (`crypto_auth.c`, `crypto_kdf.c`) are not compiled because they route to
+  hmacsha512256/blake2b, which this tree does not vendor.
+- `c/kmod/kmod.c` — the module now carries libsodium's `randombytes_*` hooks
+  (answered by the kernel BLAKE2b CSPRNG through a new `host->randombytes`
+  cdecl boundary), `sodium_init`/`sodium_misuse` shims, and allocator/errno
+  stubs that resolve `utils.o` without giving the kernel a heap.
+- `c/kmod/crypto_selftest.c` — known-answer tests: Ed25519 (RFC 8032 §7.1),
+  X25519 (RFC 7748 §6.1), ChaCha20-Poly1305 (RFC 8439 §2.8.2), SHA-256
+  (FIPS 180-4), HMAC-SHA256 (RFC 4231 #1), HKDF-SHA256 (RFC 5869 #1).
+- `c/include/mv/cmod.h` + `kernel/cmod.inc` — host ABI v2 adds
+  `randombytes(void *buf, u32 len)`, wired to `rng_bytes`.
+- The C-module slot is enlarged 32 KB → 128 KB (`kernel/data.inc`, Makefile,
+  `tools/check_cmodule.py`, `docs/TECHNICAL_REFERENCE.md`).
+
+A key finding shaped this: **monocypher 4.x was rejected** after inspection —
+its `crypto_eddsa_*` hashes with BLAKE2b, not SHA-512, so its signatures are
+*not* RFC 8032 `ssh-ed25519` and would not interoperate with OpenSSH. That
+confirms the feasibility review's libsodium choice.
+
+`cmod` now prints `CRYPTO_OK` and `CMOD_OK` in the guest.
+
+### Gate result (crypto foundation)
+
+**PASS.** All six published vectors pass inside the running kernel, `make lint`,
+`make check-boot` and `make check-cmodule` pass, and the share protocol still
+passes. Remaining Phase 04 work: ed25519 host-key generation + Sett persistence,
+authorized-keys provisioning with an explicit command allowlist, the SSH-2
+binary packet transport (KEX + auth + exec channel), and the loopback listener
+service.
 
 ## Phase 05 — interactive session and hardening
 

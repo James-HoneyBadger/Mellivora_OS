@@ -180,7 +180,8 @@ endif
 C_CFLAGS = -c -O2 -std=c11 -ffreestanding -fno-builtin -fno-stack-protector \
            -fno-pic -fno-pie -fno-asynchronous-unwind-tables -fno-unwind-tables \
            -march=pentium4 -mtune=pentium4 \
-           -mno-sse -mno-mmx -msoft-float -Wall -Wextra -Werror -Ic/include
+           -mno-sse -mno-mmx -msoft-float -Wall -Wextra -Werror -Ic/include \
+           -Ic/crypto/libsodium/include -Ic/crypto/libsodium/include/sodium
 
 C_INCS    = $(wildcard c/include/*.h c/include/*/*.h)
 C_OBJ_DIR = .build/c
@@ -197,8 +198,37 @@ C_USER_RT_OBJS = $(C_RT_OBJS) $(C_OBJ_DIR)/rt/stdlib.o \
                  $(C_OBJ_DIR)/rt/start.o
 
 # The kernel module: a C subsystem linked at the cmod slot (kernel/data.inc).
-CMOD_OBJS = $(C_OBJ_DIR)/kmod/kmod.o $(C_RT_OBJS)
+CMOD_OBJS = $(C_OBJ_DIR)/kmod/kmod.o $(C_OBJ_DIR)/kmod/crypto_selftest.o \
+            $(LIBSODIUM_OBJS) $(C_RT_OBJS)
 CMOD_BLOB = c/build/kmod.bin
+
+# Vendored libsodium core (c/crypto/libsodium/LICENSE, ISC). Only the files the
+# native sshd needs are compiled; the headers ship whole so the internal
+# includes resolve exactly as upstream lays them out. The upstream build is not
+# run, so the config macros are set here and sodium_init/randombytes are the
+# small shims in c/kmod/kmod.c rather than libsodium's platform glue.
+LIBSODIUM_DIR = c/crypto/libsodium
+# The generic dispatchers are not compiled: crypto_auth.c and crypto_kdf.c
+# route to hmacsha512256/blake2b, which this tree does not vendor. The Phase 04
+# code calls crypto_auth_hmacsha256 and crypto_kdf_hkdf_sha256 directly.
+LIBSODIUM_SRCS := $(filter-out \
+    $(LIBSODIUM_DIR)/src/crypto_auth/crypto_auth.c \
+    $(LIBSODIUM_DIR)/src/crypto_kdf/crypto_kdf.c, \
+    $(shell find $(LIBSODIUM_DIR)/src -name '*.c' | sort))
+LIBSODIUM_OBJS := $(patsubst $(LIBSODIUM_DIR)/src/%.c,$(C_OBJ_DIR)/libsodium/%.o,$(LIBSODIUM_SRCS))
+
+# libsodium is upstream code and is not held to this tree's -Werror: it is
+# compiled with the same freestanding ABI flags, but sections are split so the
+# link can drop the primitives Phase 04 does not reach.
+LIBSODIUM_CFLAGS = -c -Os -std=c11 -ffreestanding -fno-builtin \
+    -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables \
+    -fno-unwind-tables -march=pentium4 -mtune=pentium4 -mno-sse -mno-mmx \
+    -msoft-float -ffunction-sections -fdata-sections -DCONFIGURED=1 \
+    -I$(LIBSODIUM_DIR)/include -I$(LIBSODIUM_DIR)/include/sodium -Ic/include
+
+$(C_OBJ_DIR)/libsodium/%.o: $(LIBSODIUM_DIR)/src/%.c
+	@mkdir -p $(dir $@)
+	$(C_CC) $(LIBSODIUM_CFLAGS) -o $@ $<
 
 # Every C program in c/prog is linked at PROGRAM_BASE against the user runtime
 # and the start-up in c/rt/start.c, so a program is one main() and no boilerplate.
@@ -215,10 +245,10 @@ $(CMOD_BLOB): $(CMOD_OBJS) c/kmod/kmain.ld $(C_OBJ_DIR)/kmod.addr
 	@mkdir -p $(dir $@)
 	$(C_LD) -m elf_i386 -T c/kmod/kmain.ld \
 	    --defsym=cmod_addr=`cat $(C_OBJ_DIR)/kmod.addr` \
-	    --oformat binary -o $@ $(CMOD_OBJS)
+	    --gc-sections --oformat binary -o $@ $(CMOD_OBJS)
 	@SIZE=$$(wc -c < $@); \
-	if [ $$SIZE -gt 32768 ]; then \
-	    echo "  ERROR: $@ is $$SIZE bytes; the slot is 32 KB (kernel/data.inc)"; \
+	if [ $$SIZE -gt 131072 ]; then \
+	    echo "  ERROR: $@ is $$SIZE bytes; the slot is 128 KB (kernel/data.inc)"; \
 	    exit 1; \
 	fi
 
