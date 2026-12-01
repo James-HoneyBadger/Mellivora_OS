@@ -1,9 +1,10 @@
 # Mellivora Live & Install
 
-Status: development candidate. A live optical ISO boots the real kernel from
-CD with no hard disk (Phase 02), and the native file-by-file installer works
-from the live shell (Phase 03). Boot-menu polish, restart handling and
-browser-edition work remain.
+Status: development candidate. The live ISO boots the real kernel from CD with
+no hard disk (Phase 02), the native file-by-file installer works from the live
+shell (Phase 03), and the boot menu, restart, and empty-optical qualification
+are done (Phase 04). Browser-edition work remains; nothing is published
+without maintainer review.
 
 ## Preserved proof of concept
 Baseline 5684f75, feature/installer-qualification, contains the image
@@ -64,7 +65,17 @@ directories and installs every file from the archive, writes stage2 and the
 kernel, verifies them, and only then writes the boot sector - an interrupted
 install can never leave a disk that claims to boot. Cancel, undersize refusal,
 simulated write failure, a second-disk sentinel, and booting the installed disk
-are all proven. Boot-menu polish and restart handling remain unclaimed.
+are all proven.
+Phase 04: restart and qualification (done, tests/test_install.py). The live
+loader shows a boot menu - Try, Install, System Diagnostics, Boot from Hard
+Disk - with a timed Try default; Install auto-runs the installer and
+Diagnostics auto-runs sysinfo through a one-shot boot-mode flag. The
+completion screen asks for the media to be removed and Enter restarts through
+the same reset path the shell's reboot uses (ACPI, 8042, CF9, triple-fault
+fallbacks). The installed disk is proven to boot with an empty optical drive
+still configured on the primary channel (the UTM topology) and to persist a
+file across its own reboot. A UTM manual acceptance matrix and reproducible
+release candidate remain before publication.
 
 ## Browser edition
 

@@ -218,6 +218,10 @@ shell_main:
         call serial_print
 .no_motd:
 
+        ; The boot menu's Install / Diagnostics choices arrive as a one-shot
+        ; request: run the matching command once, then fall into the prompt.
+        call shell_auto_boot
+
 .prompt:
         ; `exit` from the prompt has nothing to leave: say what to use instead.
         cmp byte [shell_exit_flag], 0
@@ -874,6 +878,34 @@ shell_line_is_control:
 .slc_done:
         pop edi
         pop esi
+        ret
+
+;-----------------------------------------------------------------------
+; shell_auto_boot - run the command the boot menu chose (once)
+;-----------------------------------------------------------------------
+shell_auto_boot:
+        cmp byte [live_boot_mode], 0
+        je .sab_done
+        mov al, [live_boot_mode]
+        mov byte [live_boot_mode], 0
+        cmp al, 1
+        je .sab_install
+        cmp al, 2
+        je .sab_diag
+.sab_done:
+        ret
+.sab_install:
+        mov esi, auto_install_cmd
+        mov edi, line_buffer
+        call str_copy
+        jmp .sab_run
+.sab_diag:
+        mov esi, auto_diag_cmd
+        mov edi, line_buffer
+        call str_copy
+.sab_run:
+        mov esi, line_buffer
+        call shell_parse_cmd
         ret
 
 shell_parse_cmd:

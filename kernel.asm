@@ -153,6 +153,7 @@ BOOTINFO_ROOT_BASE  equ 0x518       ; physical address of the RAM root volume
 BOOTINFO_ROOT_SECS  equ 0x51C       ; RAM root size in 512-byte sectors
 BOOTINFO_KERNEL_SIZE equ 0x520      ; kernel image size in bytes (native install
                                     ; copies the running kernel from memory)
+BOOTINFO_BOOTMODE   equ 0x524       ; byte: 1 = auto-run installer, 2 = diagnostics
 
 ; VGA text mode
 VGA_BASE            equ 0xB8000
@@ -867,6 +868,8 @@ kernel_entry:
         mov [live_root_sects], eax
         mov eax, [BOOTINFO_KERNEL_SIZE]
         mov [live_kernel_size], eax
+        movzx eax, byte [BOOTINFO_BOOTMODE]
+        mov [live_boot_mode], eax
         mov esi, msg_live_boot
         call serial_print
 .not_live_boot:

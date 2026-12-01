@@ -176,6 +176,133 @@ def case_full_install(iso: Path, tmp: str) -> None:
     print("PASS")
 
 
+def case_boot_menu_install(iso: Path, tmp: str) -> None:
+    print("  install: boot menu 'Install' auto-runs the installer ...", end=" ", flush=True)
+    target = _blank(tmp, "target.img", 128)
+    proc, ser_path, mon_path = _boot(iso, tmp, target)
+    try:
+        ser = SerialConsole(ser_path)
+        mon = Monitor(mon_path)
+        time.sleep(2.0)                 # let the boot menu appear
+        mon.cmd("sendkey 2", 0.5)       # choose Install
+        if not _wait_serial(ser, "MELLIVORA_BOOT_OK", 90):
+            raise AssertionError("live CD did not boot from the menu choice")
+        if not _wait_serial(ser, "INSTALL_START", 30):
+            raise AssertionError("menu Install choice did not start the installer")
+        if not _wait_serial(ser, "INSTALL_TARGETS", 20):
+            raise AssertionError("installer did not enumerate targets")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    print("PASS")
+
+
+def _boot_installed_alone(target: Path, tmp: str, tag: str):
+    """Boot the installed disk with no CD, and wait for the shell."""
+    qemu = find_qemu()
+    machine = machine_args()
+    mon_path = os.path.join(tmp, f"{tag}-mon.sock")
+    ser_path = os.path.join(tmp, f"{tag}-ser.sock")
+    proc = subprocess.Popen(
+        [qemu] + machine +
+        ["-drive", f"file={target},format=raw,if=ide,index=0,cache=writethrough",
+         "-boot", "c", "-display", "none",
+         "-serial", f"unix:{ser_path},server=on,wait=on",
+         "-monitor", f"unix:{mon_path},server,nowait"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ser = SerialConsole(ser_path)
+    if not ser.wait_for("MELLIVORA_BOOT_OK", 60, proc):
+        proc.terminate()
+        raise AssertionError("installed disk did not boot")
+    time.sleep(0.5)
+    mon = Monitor(mon_path)
+    return proc, ser, mon
+
+
+def case_persistence(iso: Path, tmp: str) -> None:
+    print("  install: installed disk persists files across reboot ...", end=" ", flush=True)
+    target = _blank(tmp, "target.img", 128)
+    proc, ser_path, mon_path = _boot(iso, tmp, target)
+    try:
+        ser = SerialConsole(ser_path)
+        _wait_boot(ser, proc)
+        mon = Monitor(mon_path)
+        _run_install(ser, mon, "2", "QEMU HARDDISK")
+        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
+            raise AssertionError("install did not verify")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+    proc, ser, mon = _boot_installed_alone(target, tmp, "persist")
+    try:
+        _send(ser, "echo persists-after-reboot > /persist.txt")
+        out = _drive(ser, mon, "cat /persist.txt", "persists-after-reboot")
+        if "persists-after-reboot" not in out:
+            raise AssertionError("file did not persist on the installed disk")
+        # Reboot the installed disk and prove the file survives.
+        mark = len(ser.text())
+        ser.send_line("reboot")
+        deadline = time.time() + 60
+        while time.time() < deadline and "MELLIVORA_BOOT_OK" not in ser.text()[mark:]:
+            time.sleep(0.1)
+        if "MELLIVORA_BOOT_OK" not in ser.text()[mark:]:
+            raise AssertionError("installed disk did not reboot")
+        time.sleep(0.5)
+        out = _drive(ser, mon, "cat /persist.txt", "persists-after-reboot")
+        if "persists-after-reboot" not in out:
+            raise AssertionError("file did not survive the installed disk's reboot")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    print("PASS")
+
+
+def case_empty_cd_boot(iso: Path, tmp: str) -> None:
+    print("  install: installed disk boots with an empty CD drive ...", end=" ", flush=True)
+    target = _blank(tmp, "target.img", 128)
+    proc, ser_path, mon_path = _boot(iso, tmp, target)
+    try:
+        ser = SerialConsole(ser_path)
+        _wait_boot(ser, proc)
+        mon = Monitor(mon_path)
+        _run_install(ser, mon, "2", "QEMU HARDDISK")
+        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
+            raise AssertionError("install did not verify")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+    # The UTM topology: an (empty) CD-ROM stays on primary master and the
+    # installed disk is on secondary master. Booting the hard disk must not
+    # require removing or reordering the optical drive.
+    qemu = find_qemu()
+    machine = machine_args()
+    mon_path = os.path.join(tmp, "cd-mon.sock")
+    ser_path = os.path.join(tmp, "cd-ser.sock")
+    proc = subprocess.Popen(
+        [qemu] + machine +
+        ["-drive", "if=ide,index=0,media=cdrom",          # empty CD drive
+         "-drive", f"file={target},format=raw,if=ide,index=2,cache=writethrough",
+         "-boot", "c", "-display", "none", "-no-reboot",
+         "-serial", f"unix:{ser_path},server=on,wait=on",
+         "-monitor", f"unix:{mon_path},server,nowait"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        ser = SerialConsole(ser_path)
+        if not ser.wait_for("MELLIVORA_BOOT_OK", 60, proc):
+            raise AssertionError("installed disk did not boot with the empty CD drive")
+        time.sleep(0.5)
+        mon = Monitor(mon_path)
+        out = _drive(ser, mon, "banner LIVE", "Mellivora don't care", wait=10)
+        if "Mellivora don't care" not in out:
+            raise AssertionError("installed program did not run")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    print("PASS")
+
+
 def case_cancel_selection(iso: Path, tmp: str) -> None:
     print("  install: cancel at selection ...", end=" ", flush=True)
     target = _blank(tmp, "target.img", 128)
@@ -310,6 +437,9 @@ def main() -> int:
     workdir = Path(tempfile.mkdtemp(prefix="mellivora-install-"))
     try:
         case_full_install(iso, str(workdir))
+        case_boot_menu_install(iso, str(workdir))
+        case_persistence(iso, str(workdir))
+        case_empty_cd_boot(iso, str(workdir))
         case_cancel_selection(iso, str(workdir))
         case_cancel_confirmation(iso, str(workdir))
         case_undersize(iso, str(workdir))

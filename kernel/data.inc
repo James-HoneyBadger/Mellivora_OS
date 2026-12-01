@@ -252,6 +252,8 @@ cmd_unset_str:  db "unset", 0
 cmd_shutdown_str: db "shutdown", 0
 cmd_reboot_str: db "reboot", 0
 cmd_install_str: db "install", 0
+auto_install_cmd: db "install", 0
+auto_diag_cmd:    db "sysinfo", 0
 cmd_cls_str:    db "cls", 0
 cmd_head_str:   db "head", 0
 cmd_tail_str:   db "tail", 0
@@ -939,6 +941,7 @@ live_arc_size:   resd 1         ; archive size in bytes
 live_root_base:  resd 1         ; physical address of the RAM root volume
 live_root_sects: resd 1         ; RAM root size in 512-byte sectors
 live_kernel_size: resd 1        ; kernel image size in bytes (for native install)
+live_boot_mode:  resd 1         ; boot-menu choice: 0 try, 1 install, 2 diagnostics
 hbfs_format_blocks: resd 1      ; total data blocks the formatter writes
                                 ; (HBFS_TOTAL_BLOCKS for a disk; smaller for RAM)
 
