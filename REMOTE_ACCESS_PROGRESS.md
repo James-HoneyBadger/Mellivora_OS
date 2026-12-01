@@ -135,7 +135,36 @@ protocol is explicitly loopback-only (no confidentiality); documented in
 
 ## Phase 03 — SSH feasibility and port
 
-Status: pending.
+Status: **complete — go/no-go delivered (conditional GO, blocked on entropy)**.
+
+Full review: [docs/ssh-feasibility.md](docs/ssh-feasibility.md).
+
+### Decision
+
+- **Dropbear: NO-GO.** Active and MIT-licensed (2026.90), but needs pty,
+  getpwnam/passwd/shadow/authorized_keys, syslog, chroot and a full libc —
+  none of which this kernel has. A port would be an unmaintainable fork.
+- **Native minimal sshd (exec-only, publickey-only, loopback, libsodium):
+  CONDITIONAL GO.** libsodium (ISC, audited) provides the required modern
+  primitives: X25519, Ed25519, ChaCha20-Poly1305, SHA-256/HMAC/HKDF. TweetNaCl
+  was rejected (XSalsa20 not ChaCha20; no SHA-256).
+- **Entropy: HARD BLOCKER.** `devfs /dev/random` is a xorshift seeded to the
+  constant `0xDEADBEEF` (`kernel/vfs.inc:2049`); no CSPRNG exists. Host-key
+  generation and server startup must stay blocked until a ChaCha20/BLAKE2b
+  CSPRNG is seeded from the existing RTC+PIT+tick harvest plus a persisted seed.
+
+### Blockers before Phase 04
+
+1. CSPRNG seeded from real entropy + persisted seed (and devfs /dev/random
+   reading it).
+2. ed25519 host-key generation + persistence in the Sett (`SECRET` value).
+3. Authorized-keys provisioning (publickey-only) + explicit command allowlist.
+
+### Gate result
+
+**PASS (as an evaluation).** The go/no-go review, measured facts and explicit
+blockers are recorded. No listener was exposed; no crypto invented. Phase 04 is
+not started while the entropy blocker stands.
 
 ## Phase 04 — native sshd exec
 
