@@ -59,6 +59,23 @@ def symbol_address(elf: Path, name: str) -> int:
                      f"a defined object, so the loader has somewhere to write")
 
 
+def find_objcopy() -> str:
+    """The objcopy that can read the 32-bit ELF just linked.
+
+    The flat payload is extracted from the linked ELF with objcopy, never by a
+    second link: GNU ld can lay a --oformat binary out differently from its own
+    ELF output, which would make the import-slot RVAs taken from the ELF symbol
+    table point at the wrong bytes. Discover the matching objcopy the same way
+    the rest of the tree discovers the compiler.
+    """
+    for candidate in (os.environ.get("OBJCOPY", ""), "i686-elf-objcopy",
+                      "i386-elf-objcopy", "llvm-objcopy", "objcopy"):
+        if candidate and shutil.which(candidate):
+            return candidate
+    raise SystemExit("[hbbuild] no objcopy found to extract the flat payload; "
+                     "install binutils or set OBJCOPY")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True)
@@ -105,9 +122,8 @@ def main() -> int:
                 imports.append(f"{module}:{symbol}")
 
         payload = tmp / f"{args.name}.payload"
-        run([*ld, "-m", "elf_i386", "-T", str(ROOT / "c/prog/prog.ld"),
-             "--oformat", "binary", "-o", str(payload), *(str(o) for o in objects),
-             *runtime], "strip to a flat payload")
+        run([find_objcopy(), "-O", "binary", str(elf), str(payload)],
+            "extract the flat payload")
 
         args.out.parent.mkdir(parents=True, exist_ok=True)
         cmd = [sys.executable, str(ROOT / "tools/mkhbx.py"), str(payload),

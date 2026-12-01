@@ -14,6 +14,20 @@
 OUTPUT_FORMAT(elf32-i386)
 ENTRY(_start)
 
+/*
+ * One segment per permission, declared explicitly: GNU ld otherwise merges
+ * .text, .rodata and .data into a single RWX LOAD segment, while lld splits
+ * them - two hosts then disagree about what the image's program headers say.
+ * The kernel loads each PT_LOAD segment from p_offset to p_vaddr regardless of
+ * how many there are (kernel/util.inc), so the split is the reproducible form.
+ */
+PHDRS
+{
+    text   PT_LOAD FLAGS(5);   /* R E */
+    rodata PT_LOAD FLAGS(4);   /* R   */
+    data   PT_LOAD FLAGS(6);   /* RW  */
+}
+
 SECTIONS
 {
     . = 0x00500000;
@@ -21,18 +35,18 @@ SECTIONS
     .text : {
         *(.text.entry)
         *(.text .text.*)
-    }
+    } :text
 
     .rodata : {
         *(.rodata .rodata.*)
-    }
+    } :rodata
 
     .data : {
         *(.data.rel.ro .data.rel.ro.*)
         *(.data .data.*)
         *(.bss .bss.*)
         *(COMMON)
-    }
+    } :data
 
     /DISCARD/ : {
         *(.comment)

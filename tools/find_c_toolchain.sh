@@ -19,6 +19,19 @@
 
 set -u
 
+# readelf is how the probe proves a candidate really produced a 32-bit x86
+# object. A cross toolchain names it i686-elf-readelf and the unprefixed name
+# may not exist beside it (notably on macOS with only the cross binutils), so
+# discover whichever one is present rather than assuming `readelf`.
+READELF=""
+for candidate in ${READELF:-} i686-elf-readelf i386-elf-readelf llvm-readelf readelf; do
+    [ -n "$candidate" ] || continue
+    if command -v "${candidate%% *}" >/dev/null 2>&1; then
+        READELF="$candidate"
+        break
+    fi
+done
+
 MODE="report"
 case "${1:-}" in
     --make) MODE="make" ;;
@@ -46,9 +59,9 @@ try_cc() {
     # shellcheck disable=SC2086
     $command -c $PROBE_CFLAGS -o "$PROBE_DIR/probe.o" "$PROBE_DIR/probe.c" \
         >/dev/null 2>&1 || return 1
-    readelf -h "$PROBE_DIR/probe.o" 2>/dev/null \
+    "$READELF" -h "$PROBE_DIR/probe.o" 2>/dev/null \
         | grep -q 'Class:.*ELF32' || return 1
-    readelf -h "$PROBE_DIR/probe.o" 2>/dev/null \
+    "$READELF" -h "$PROBE_DIR/probe.o" 2>/dev/null \
         | grep -q 'Machine:.*80386' || return 1
     return 0
 }
@@ -58,7 +71,7 @@ try_ld() {
     command=$1
     # shellcheck disable=SC2086
     $command -m elf_i386 -o "$PROBE_DIR/probe.elf" "$PROBE_DIR/probe.o" >/dev/null 2>&1 || return 1
-    readelf -h "$PROBE_DIR/probe.elf" 2>/dev/null \
+    "$READELF" -h "$PROBE_DIR/probe.elf" 2>/dev/null \
         | grep -q 'Class:.*ELF32' || return 1
 }
 

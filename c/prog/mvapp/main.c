@@ -47,8 +47,10 @@ static void check(int cond, const char *what)
 }
 
 /* mv_add's convention is the library's own: arguments in EBX and ECX, result in
- * EAX. A C caller needs a thunk, and the thunk saves EBX because the compiler
- * owns it. */
+ * EAX. A C caller needs a thunk, and EBX is the compiler's, so it is declared
+ * clobbered and the compiler saves and restores it around the call - a manual
+ * push here would shift the stack under the memory operands below, so they
+ * read the wrong slots. */
 static int call_mv_add(int a, int b)
 {
     int result;
@@ -56,15 +58,12 @@ static int call_mv_add(int a, int b)
 
     if (fn == 0)
         return -1;
-    /* The arguments go in from memory, not from a register operand: with "r"
-     * the compiler is free to put `a` in EBX, which makes the two moves below
-     * read the same value and returns a + a. Only the pointer may be a
-     * register, and it is never overwritten. */
-    __asm__ volatile("pushl %%ebx\n\t"
-                     "movl %1, %%ebx\n\t"
+    /* The arguments are memory operands, not registers: with "r" the compiler
+     * is free to put `a` in EBX, which makes both moves below read the same
+     * value and returns a + a. Only the pointer may be a register. */
+    __asm__ volatile("movl %1, %%ebx\n\t"
                      "movl %2, %%ecx\n\t"
-                     "call *%3\n\t"
-                     "popl %%ebx"
+                     "call *%3"
                      : "=a"(result)
                      : "m"(a), "m"(b), "r"(fn)
                      : "ebx", "ecx", "memory");
