@@ -245,10 +245,24 @@ confirms the feasibility review's libsodium choice.
 
 **PASS.** All six published vectors pass inside the running kernel, `make lint`,
 `make check-boot` and `make check-cmodule` pass, and the share protocol still
-passes. Remaining Phase 04 work: ed25519 host-key generation + Sett persistence,
-authorized-keys provisioning with an explicit command allowlist, the SSH-2
-binary packet transport (KEX + auth + exec channel), and the loopback listener
-service.
+passes.
+
+### Host-key seed generation and persistence
+
+Added `kernel/sshhost.inc`: `ssh_hostkey_ensure` runs after
+`sett_boot_load` + `rng_load_seed` and loads the 32-byte Ed25519 seed from the
+Sett (`\Registry\Machine\System` `SshHostKeySeed`, BINARY), or draws one from
+the CSPRNG and persists it on first boot. Rotation = delete the value and
+reboot. The seed is stable across boots (verified: two boots both show
+`DC11FE84…`), and the public key will be derived from it by libsodium at
+server start.
+
+### Gate result (host key)
+
+**PASS.** Seed generation + Sett persistence verified across two boots. The
+remaining Phase 04 work is the crypto dispatch ABI (NASM ↔ C module), the
+SSH-2 binary packet transport, authorized-keys provisioning with an explicit
+command allowlist, and the loopback listener service.
 
 ## Phase 05 — interactive session and hardening
 

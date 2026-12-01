@@ -965,6 +965,9 @@ kernel_entry:
         ; Fold the persisted RNG seed in (and store a fresh one) before any
         ; service or listener can draw on the generator.
         call rng_load_seed
+        ; The machine's SSH host identity: load the persisted Ed25519 seed or
+        ; generate and persist one, before any listener could sign with it.
+        call ssh_hostkey_ensure
         ; The interfaces this machine serves, and their bindings under
         ; \RpcControl. Registered after the Sett is loaded, because a binding
         ; is a Sett value and has to be written into the machine hive.
@@ -1055,6 +1058,7 @@ kernel_entry:
 %include "kernel/sett.inc"
 %include "kernel/settx.inc"
 %include "kernel/rng.inc"
+%include "kernel/sshhost.inc"
 %include "kernel/service.inc"
 %include "kernel/session.inc"
 %include "kernel/tasks.inc"
