@@ -45,8 +45,6 @@ MACHINE_FLAGS = [
     "-audiodev", "none,id=snd0",
     "-device", "AC97,audiodev=snd0",
     "-usb",
-    "-netdev", "user,id=net0",
-    "-device", "rtl8139,netdev=net0",
 ]
 
 
