@@ -25,6 +25,7 @@ SSH_MAX_PACKET  equ 0x8000              ; 32 KB
 SSH_CVER_MAX    equ 64                  ; client identification line
 SSH_CKEX_MAX    equ 4096                ; bounded client KEXINIT payload
 SSH_SKEX_MAX    equ 512                 ; our own KEXINIT payload
+SSH_EXEC_OUT_MAX equ 256                ; exec reply output buffer
 
 ; Session states.
 SSH_S_FREE      equ 0
@@ -1955,6 +1956,18 @@ ssh_auth_str:
         mov edx, esi
         cmp ecx, SSH_MAX_PACKET
         ja .as_bad
+        ; The whole string must lie inside the current packet payload: a
+        ; length field larger than the bytes that are actually there would
+        ; otherwise let a hostile client read (and later copy) past the
+        ; buffer. Payload parsing starts at ssh_tx_buf and spans
+        ; ssh_payload_len bytes, type byte included.
+        mov eax, ssh_tx_buf
+        add eax, [ssh_payload_len]
+        cmp esi, eax
+        ja .as_bad
+        sub eax, esi
+        cmp ecx, eax
+        ja .as_bad
         add esi, ecx
         pop eax
         clc
@@ -2019,8 +2032,10 @@ ssh_do_auth:
         mov [.au_pkblob], edx
         mov [.au_pkblen], ecx
 
-        ; The pk_blob is string("ssh-ed25519") + string(pk32), so the key is
-        ; 19 bytes in.
+        ; The pk_blob is string("ssh-ed25519") + string(pk32) = 51 bytes, so
+        ; the key is 19 bytes in. A shorter blob is malformed.
+        cmp ecx, 51
+        jb .au_fail
         mov eax, [.au_pkblob]
         add eax, 19
         mov [.au_pk], eax
@@ -2056,7 +2071,10 @@ ssh_do_auth:
         jc .au_fail
         mov [.au_sigblob], edx
         mov [.au_sigblen], ecx
-        ; sig_blob is string("ssh-ed25519") + string(sig64): sig64 at 19.
+        ; sig_blob is string("ssh-ed25519") + string(sig64) = 83 bytes:
+        ; sig64 at 19.
+        cmp ecx, 83
+        jb .au_fail
         mov eax, [.au_sigblob]
         add eax, 19
         mov [.au_sig], eax
@@ -2427,19 +2445,24 @@ ssh_exec_build_out:
         jb .x_denied
         repe cmpsb
         jne .x_denied
-        ; copy the text after "echo " plus a newline into ssh_exec_out.
+        ; Copy the text after "echo " plus a newline into ssh_exec_out,
+        ; capped so a hostile command cannot overflow the output buffer.
         mov esi, [ssh_exec_cmd]
         add esi, 5
         mov ecx, [ssh_exec_cmdlen]
         sub ecx, 5
+        mov eax, SSH_EXEC_OUT_MAX - 1     ; leave room for the newline
+        cmp ecx, eax
+        jbe .x_echo_fits
+        mov ecx, eax
+.x_echo_fits:
+        mov [.x_len], ecx
         mov edi, ssh_exec_out
         cld
         rep movsb
         mov al, 10
         stosb
-        mov ecx, [ssh_exec_cmdlen]
-        sub ecx, 4                       ; text (minus "echo") + newline
-        mov [.x_len], ecx
+        inc dword [.x_len]
         jmp .x_done
 .x_copy:
         mov edi, ssh_exec_out
@@ -2465,7 +2488,7 @@ ssh_exec_build_out:
 .x_len: dd 0
 .x_status: dd 0
 
-ssh_exec_out: times 256 db 0
+ssh_exec_out: times SSH_EXEC_OUT_MAX db 0
 
 ssh_exec_buf_len: dd 0
 ssh_exec_buf_status: dd 0
