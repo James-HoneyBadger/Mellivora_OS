@@ -58,6 +58,10 @@ KERNEL_ELF = kernel.elf
 BOOT_SRC = boot.asm
 STAGE2_SRC = stage2.asm
 KERNEL_SRC = kernel.asm
+# Extra NASM defines for the kernel. They are appended to both assembly passes
+# (the measuring pass and the final pass), so a debug build measures and links
+# the same image it boots - see the sanitize target.
+KERNEL_DEFINES ?=
 
 # QEMU settings
 # Choose a host-compatible QEMU audio backend by default.
@@ -309,7 +313,7 @@ KERNEL_MAX_BYTES = 4194304
 #      blob, and refuses to assemble if the address has gone stale.
 $(C_OBJ_DIR)/kernel-probe.bin: $(KERNEL_SRC) $(KERNEL_INCS)
 	@mkdir -p $(dir $@)
-	$(NASM) -f bin -O0 -w-zeroing -w-label-redef-late -DCMOD_ABSENT -o $@ $(KERNEL_SRC)
+	$(NASM) -f bin -O0 -w-zeroing -w-label-redef-late $(KERNEL_DEFINES) -DCMOD_ABSENT -o $@ $(KERNEL_SRC)
 
 $(C_OBJ_DIR)/kmod.addr: $(C_OBJ_DIR)/kernel-probe.bin
 	@SIZE=$$(wc -c < $<); \
@@ -318,7 +322,7 @@ $(C_OBJ_DIR)/kmod.addr: $(C_OBJ_DIR)/kernel-probe.bin
 	echo "  [c] C module slot at $$(cat $@)"
 
 $(KERNEL_BIN): $(KERNEL_SRC) $(KERNEL_INCS) $(CMOD_BLOB)
-	$(NASM) -f bin -O0 -w-zeroing -w-label-redef-late -DCMOD_ADDR=`cat $(C_OBJ_DIR)/kmod.addr` -o $@ -l $(@:.bin=.lst) $<
+	$(NASM) -f bin -O0 -w-zeroing -w-label-redef-late $(KERNEL_DEFINES) -DCMOD_ADDR=`cat $(C_OBJ_DIR)/kmod.addr` -o $@ -l $(@:.bin=.lst) $<
 	@SIZE=$$(wc -c < $@); \
 	if [ $$SIZE -gt $(KERNEL_MAX_BYTES) ]; then \
 		echo "  ERROR: $@ is $$SIZE bytes (limit $(KERNEL_MAX_BYTES)):"; \
@@ -1042,10 +1046,8 @@ check-samples:
 sanitize:
 	@echo "=== Debug-bounds regression (KERNEL_DEBUG_BOUNDS=1; not a sanitizer) ==="
 	$(MAKE) clean
-	$(NASM) -f bin -O0 -DKERNEL_DEBUG_BOUNDS=1 \
-		-o $(KERNEL_BIN) -l $(KERNEL_BIN:.bin=.lst) $(KERNEL_SRC)
-	$(MAKE) full
-	$(MAKE) check
+	$(MAKE) full KERNEL_DEFINES=-DKERNEL_DEBUG_BOUNDS=1
+	$(MAKE) check KERNEL_DEFINES=-DKERNEL_DEBUG_BOUNDS=1
 	@echo "=== Debug-bounds regression complete ==="
 
 # Show component sizes

@@ -346,7 +346,7 @@ rc_read_line:
         call vga_putchar
         jmp .rrl_loop
 .rrl_done:
-        mov [rc_line + ecx], 0
+        mov byte [rc_line + ecx], 0
         mov [rc_linelen], ecx
         mov al, 0x0A
         call vga_putchar

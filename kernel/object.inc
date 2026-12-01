@@ -1069,7 +1069,7 @@ obj_security_alloc:
         call obj_identity
         mov [edi + SD_OWNER], eax
         mov [edi + SD_GROUP], ebx
-        mov [edi + SD_INTEG], INTEGRITY_MEDIUM
+        mov dword [edi + SD_INTEG], INTEGRITY_MEDIUM
 
         ; ACE 0: the owner, everything the type defines.
         mov eax, [.osa_obj]
