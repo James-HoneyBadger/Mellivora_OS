@@ -943,7 +943,7 @@ Mellivora don't care - it just runs!
     "license.txt": """\
 MIT License
 
-Copyright (c) 2024 Honey Badger Universe
+Copyright (c) 2024 Honey Badger Universe LLC
 
 Permission is hereby granted, free of charge, to any person
 obtaining a copy of this software and associated documentation
