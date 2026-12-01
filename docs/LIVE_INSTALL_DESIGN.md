@@ -74,8 +74,10 @@ completion screen asks for the media to be removed and Enter restarts through
 the same reset path the shell's reboot uses (ACPI, 8042, CF9, triple-fault
 fallbacks). The installed disk is proven to boot with an empty optical drive
 still configured on the primary channel (the UTM topology) and to persist a
-file across its own reboot. A UTM manual acceptance matrix and reproducible
-release candidate remain before publication.
+file across its own reboot. The manual UTM acceptance matrix (ordinary PC IDE,
+CD-on-primary, disk-on-secondary, i8042 disabled) is recorded in
+docs/live-install-utm-acceptance.md and awaits a human run; a reproducible
+release candidate and publication still require maintainer approval.
 
 ## Browser edition
 
