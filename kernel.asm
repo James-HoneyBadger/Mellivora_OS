@@ -151,6 +151,8 @@ BOOTINFO_ARC_BASE   equ 0x510       ; physical address of the live file archive
 BOOTINFO_ARC_SIZE   equ 0x514       ; archive size in bytes
 BOOTINFO_ROOT_BASE  equ 0x518       ; physical address of the RAM root volume
 BOOTINFO_ROOT_SECS  equ 0x51C       ; RAM root size in 512-byte sectors
+BOOTINFO_KERNEL_SIZE equ 0x520      ; kernel image size in bytes (native install
+                                    ; copies the running kernel from memory)
 
 ; VGA text mode
 VGA_BASE            equ 0xB8000
@@ -863,6 +865,8 @@ kernel_entry:
         mov [live_root_base], eax
         mov eax, [BOOTINFO_ROOT_SECS]
         mov [live_root_sects], eax
+        mov eax, [BOOTINFO_KERNEL_SIZE]
+        mov [live_kernel_size], eax
         mov esi, msg_live_boot
         call serial_print
 .not_live_boot:
@@ -1110,6 +1114,7 @@ kernel_entry:
 %include "kernel/hbx.inc"
 %include "kernel/lib.inc"
 %include "kernel/live.inc"
+%include "kernel/install.inc"
 %include "kernel/tls.inc"
 %include "kernel/pe.inc"
 %include "kernel/sett.inc"

@@ -47,6 +47,10 @@ ATA_DEV_MODEL   equ 40             ; 40 bytes, byte-swapped model string
 ATA_DEV_RECSIZE equ 80
 
 ATA_DEV_SLOTS   equ 4
+ATA_RAM_SLOT    equ 4              ; live optical boot: the RAM-backed root
+                                   ; lives past the four real IDE slots, so the
+                                   ; real device records survive for the native
+                                   ; installer to enumerate.
 
 ;-----------------------------------------------------------------------
 ; ata_init - enumerate the four IDE slots, then pick the boot device
@@ -150,7 +154,12 @@ ata_init:
 ;-----------------------------------------------------------------------
 ata_setup_live_device:
         pushad
-        mov edi, ata_dev_table
+        ; The RAM root lives in its own slot, past the four real IDE records,
+        ; so the real devices the boot probe found stay available for the
+        ; native installer to list. ata_dev_count keeps its real-device value.
+        mov eax, ATA_RAM_SLOT
+        imul eax, ATA_DEV_RECSIZE
+        lea edi, [ata_dev_table + eax]
         mov dword [edi + ATA_DEV_PRESENT], 1
         mov dword [edi + ATA_DEV_TYPE], ATA_T_RAM
         mov eax, [live_root_base]
@@ -176,8 +185,7 @@ ata_setup_live_device:
         jnz .als_model
 .als_model_done:
 
-        mov dword [ata_dev_count], 1
-        mov dword [ata_cur_dev], 0
+        mov dword [ata_cur_dev], ATA_RAM_SLOT
         mov byte [ata_present], 1
         mov eax, [live_root_sects]
         mov [ata_total_sectors], eax

@@ -138,7 +138,7 @@ LIVE_DEPS = $(KERNEL_BIN) $(LIVE_ARC_BUILDER) $(LIVE_ISO_BUILDER) \
 # Populate script
 POPULATE = python3 populate.py
 
-.PHONY: check-fuzz check-usb all clean run run-32 run-iso run-serial debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop sanitize iso iso-check iso-lite iso-verify test-iso live live-iso check-live sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-multidev check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
+.PHONY: check-fuzz check-usb all clean run run-32 run-iso run-serial debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop sanitize iso iso-check iso-lite iso-verify test-iso live live-iso check-live check-install sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-multidev check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
 
 all: $(IMAGE)
 
@@ -705,6 +705,17 @@ check-live: live
 		LIVE_ALLOW_SKIP=1 python3 tests/test_live.py --iso $(LIVE_ISO); \
 	fi
 
+# Native installer gate (Phase 03): installs onto a blank disk from the live
+# shell, boots the installed disk alone, and proves cancel, undersize refusal,
+# simulated write failure, and a second-disk sentinel left untouched.
+check-install: live
+	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
+	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
+		echo "  SKIP  native install: no QEMU found"; \
+	else \
+		INSTALL_ALLOW_SKIP=1 python3 tests/test_install.py --iso $(LIVE_ISO); \
+	fi
+
 # Same disc with a 64 MB payload: quicker to download, installs a smaller disk
 iso-lite:
 	@$(MAKE) --no-print-directory iso \
@@ -894,7 +905,7 @@ check-faults: $(POPULATE_STAMP)
 	echo "  PASS  all fault-injection runs"
 
 # Run regression tests (requires full build)
-check: full check-parity check-cmodule check-samples check-boot check-runtime check-multidev check-live check-twovm check-loader check-crypt check-perf check-heap check-desktop check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
+check: full check-parity check-cmodule check-samples check-boot check-runtime check-multidev check-live check-install check-twovm check-loader check-crypt check-perf check-heap check-desktop check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
 	@bash tests/test_build.sh
 	@python3 tests/test_hbfs.py
 

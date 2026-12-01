@@ -1,8 +1,9 @@
 # Mellivora Live & Install
 
-Status: development candidate. A live optical ISO exists and boots the real
-kernel from CD with no hard disk (Phase 02); native installation (Phase 03)
-is not yet implemented.
+Status: development candidate. A live optical ISO boots the real kernel from
+CD with no hard disk (Phase 02), and the native file-by-file installer works
+from the live shell (Phase 03). Boot-menu polish, restart handling and
+browser-edition work remain.
 
 ## Preserved proof of concept
 Baseline 5684f75, feature/installer-qualification, contains the image
@@ -54,8 +55,16 @@ file-level archive, not a disk image: install/boot/liveboot.asm loads
 protected mode; the kernel formats the RAM root and populates it file by file
 (kernel/live.inc, RAM backend in kernel/ata.inc). The live environment provides
 the shell, file management, and the archive's user-mode programs with writable
-temporary storage; attached disks are never written. Native installation
-remains unclaimed until observed.
+temporary storage; attached disks are never written.
+Phase 03: native file-by-file installation (done, tests/test_install.py). The
+`install` shell command enumerates the real ATA disks (kept in their own slots
+past the live RAM slot), requires the disk model typed as target-specific
+confirmation, formats the disk with geometry derived from its capacity, creates
+directories and installs every file from the archive, writes stage2 and the
+kernel, verifies them, and only then writes the boot sector - an interrupted
+install can never leave a disk that claims to boot. Cancel, undersize refusal,
+simulated write failure, a second-disk sentinel, and booting the installed disk
+are all proven. Boot-menu polish and restart handling remain unclaimed.
 
 ## Browser edition
 

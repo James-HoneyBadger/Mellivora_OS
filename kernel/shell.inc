@@ -2236,6 +2236,10 @@ shell_dispatch_core:
         call str_starts_with
         jc .cmd_reboot
 
+        mov edi, cmd_install_str
+        call str_starts_with
+        jc .cmd_install
+
         mov edi, cmd_cls_str
         call str_starts_with
         jc .cmd_clear
@@ -3094,6 +3098,10 @@ shell_dispatch_core:
 
 .cmd_reboot:
         call cmd_reboot
+        ret
+
+.cmd_install:
+        call install_entry
         ret
 
 .cmd_head:

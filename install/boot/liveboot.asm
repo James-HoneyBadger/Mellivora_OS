@@ -55,6 +55,8 @@ start:
         mov [load_dest], eax
         call load_file
         jc .fail_kernel
+        mov eax, [file_size]
+        mov [kernel_size], eax
         mov si, msg_kernel_ok
         call print
 
@@ -91,6 +93,7 @@ start:
         movzx ebx, byte [boot_drive]
         mov ecx, [memory_map_count]
         mov ebp, [arc_size]
+        mov esi, [kernel_size]
         xor ax, ax
         mov ds, ax
         mov [0x500], ebx
@@ -101,6 +104,7 @@ start:
         mov [0x514], ebp                   ; archive size
         mov dword [0x518], ROOT_BASE       ; RAM root base
         mov dword [0x51C], ROOT_SECS       ; RAM root sectors
+        mov [0x520], esi                   ; kernel image size (bytes)
         pop ds
 
         mov si, msg_go
@@ -742,6 +746,7 @@ cd_left:    dd 0
 cd_chunk:   dd 0
 copy_bytes: dd 0
 arc_size:   dd 0
+kernel_size: dd 0
 memory_map_count: dw 0
 rs_base:    dd 0
 rs_end:     dd 0

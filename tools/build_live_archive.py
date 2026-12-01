@@ -58,7 +58,7 @@ def build(programs_dir: str, out_path: str) -> None:
     blobs = []        # file data in entry order
 
     # Directories first, so the kernel creates them before their children.
-    for d in ("bin", "games", "Burrows", "lib"):
+    for d in ("bin", "games", "Burrows", "lib", "boot"):
         entries.append(("/", d, 0, b""))
 
     def add_file(parent: str, name: str, data: bytes) -> None:
@@ -82,6 +82,18 @@ def build(programs_dir: str, out_path: str) -> None:
             if os.path.isfile(path):
                 with open(path, "rb") as fh:
                     add_file("/lib", f, fh.read())
+
+    # Boot components the native installer writes to the target disk as
+    # separate pieces: stage 1 (the boot sector), stage 2 (the loader) and the
+    # kernel image itself. The installer installs each file individually, so it
+    # reads them from the archive - never from the running kernel's memory,
+    # whose data section has been modified since load.
+    for src, name in (("boot.bin", "stage1.bin"), ("stage2.bin", "stage2.bin"),
+                      ("kernel.bin", "kernel.bin")):
+        path = os.path.join(ROOT, src)
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                add_file("/boot", name, f.read())
 
     # Serialize entries, computing data offsets as we go. Entry header layout
     # must match kernel/live.inc: parent_len:u8, name_len:u8, type:u8, rsvd:u8,
