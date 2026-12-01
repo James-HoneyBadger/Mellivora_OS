@@ -311,9 +311,20 @@ machine VERSION → KEXINIT → ECDH → NEWKEYS → SERVICE → AUTH → EXEC.
 - `ssh start|stop|status` gates the listener; `ssh start` refuses when the
   crypto module is absent.
 
-The one temporary shortcut still in place: the authorized public key is a
-compile-time constant in `ssh_auth_pk` (a test identity); Sett provisioning is
-the remaining Phase 04 polish item, carried into Phase 05.
+### Authorized-key provisioning (Sett)
+
+Authorized keys are 32-byte Ed25519 public keys stored concatenated in the Sett
+value `\Registry\Machine\System\Ssh\AuthorizedKeys` (BINARY), loaded at boot by
+`ssh_authkeys_load`. Default deny: with no value present there are no authorized
+keys and logins are refused until one is provisioned. The console command
+
+- `ssh key add <64 hex>` — append a public key (persisted, survives reboot),
+- `ssh key list` — show the count and each key as 64 hex digits,
+- `ssh key clear` — revoke every key and reload (back to default deny).
+
+Verified end to end: with no keys `ssh` is refused ("Permission denied
+(publickey)"); after `ssh key add` the test identity authenticates; after
+`ssh key clear` it is refused again; the added key survives a reboot.
 
 ### Gate result (transport/auth/exec)
 

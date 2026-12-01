@@ -133,8 +133,58 @@ cmd_ssh:
         mov edi, ssh_status_word
         call str_starts_with
         jc .cs_status
+        mov edi, ssh_key_word
+        call str_starts_with
+        jc .cs_key
 .cs_usage:
         mov esi, ssh_usage_str
+        call vga_print
+        popad
+        ret
+.cs_key:
+        call skip_spaces
+        cmp byte [esi], 0
+        je .cs_key_usage
+        mov edi, ssh_key_add_word
+        call str_starts_with
+        jc .cs_key_add
+        mov edi, ssh_key_list_word
+        call str_starts_with
+        jc .cs_key_list
+        mov edi, ssh_key_clear_word
+        call str_starts_with
+        jc .cs_key_clear
+.cs_key_usage:
+        mov esi, ssh_key_usage_str
+        call vga_print
+        popad
+        ret
+.cs_key_add:
+        call ssh_parse_hex_key
+        jc .cs_key_badhex
+        call ssh_authkeys_add
+        jc .cs_key_full
+        mov esi, ssh_key_added_str
+        call vga_print
+        popad
+        ret
+.cs_key_list:
+        call ssh_authkeys_list
+        popad
+        ret
+.cs_key_clear:
+        call ssh_authkeys_clear
+        mov esi, ssh_key_cleared_str
+        call vga_print
+        popad
+        ret
+.cs_key_full:
+        mov esi, ssh_key_full_str
+        call vga_print
+        popad
+        ret
+.cs_key_badhex:
+        mov esi, ssh_key_badhex_str
         call vga_print
         popad
         ret
@@ -174,7 +224,7 @@ cmd_ssh:
 ssh_start_word:  db "start", 0
 ssh_stop_word:   db "stop", 0
 ssh_status_word: db "status", 0
-ssh_usage_str:   db "usage: ssh start | stop | status", 10, 0
+ssh_usage_str:   db "usage: ssh start | stop | status | key add|list|clear", 10, 0
 ssh_started_str: db "ssh: listening on tcp/22", 10, 0
 ssh_stopped_str: db "ssh: stopped", 10, 0
 ssh_status_on_str:  db "ssh: running on tcp/22", 10, 0
@@ -1626,12 +1676,229 @@ ssh_read_service:
 ssh_service_name: times 12 db 0
 ssh_service_want: db "ssh-userauth", 0
 
-; Authorized public key (temporary until Sett provisioning). This is the
-; 32-byte Ed25519 public key of the test identity; the pk_blob on the wire
-; carries string("ssh-ed25519") + string(this key).
-ssh_auth_pk:
-        db 0x0a,0x67,0xff,0xd2,0x8b,0xab,0x8f,0x4d,0x72,0x9c,0x6f,0x38,0xfd,0x24,0x0d,0x72
-        db 0xc3,0xac,0x9c,0xf4,0xcc,0x44,0x17,0x55,0x85,0x62,0x0d,0xff,0xbc,0xdd,0x2d,0xf9
+;-----------------------------------------------------------------------
+; Authorized keys
+;
+; Public-key-only authorization. Keys are 32-byte Ed25519 public keys stored
+; concatenated in the Sett value \Registry\Machine\System\Ssh\AuthorizedKeys
+; (BINARY), so they can be provisioned, listed and revoked from the console
+; (`ssh key add|list|clear`). ssh_authkeys_load reads them at boot. Default
+; deny: with no value present there are no authorized keys and logins are
+; refused until `ssh key add` provisions one.
+;-----------------------------------------------------------------------
+SSH_AUTH_MAX_KEYS equ 8
+
+ssh_auth_keys:      times SSH_AUTH_MAX_KEYS * 32 db 0
+ssh_auth_key_count: dd 0
+ssh_auth_path: db "\Registry\Machine\System\Ssh", 0
+ssh_auth_name: db "AuthorizedKeys", 0
+
+;-----------------------------------------------------------------------
+; ssh_authkeys_load - load authorized keys from the Sett (empty when absent)
+;-----------------------------------------------------------------------
+ssh_authkeys_load:
+        pushad
+        mov dword [ssh_auth_key_count], 0
+        mov edi, ssh_auth_path
+        mov esi, ssh_auth_name
+        call sett_kv_lookup
+        jc .sal_done
+        call sett_val_base
+        cmp dword [ebx + 4], SETT_T_BINARY
+        jne .sal_done
+        mov ecx, [ebx + 12]             ; byte length
+        test ecx, ecx
+        jz .sal_done
+        mov eax, ecx
+        xor edx, edx
+        mov esi, 32
+        div esi
+        test edx, edx
+        jnz .sal_done                   ; not a whole number of keys
+        cmp eax, SSH_AUTH_MAX_KEYS
+        jbe .sal_copy
+        mov eax, SSH_AUTH_MAX_KEYS      ; truncate a too-long list
+.sal_copy:
+        mov [ssh_auth_key_count], eax
+        mov ecx, eax
+        shl ecx, 5                      ; count * 32
+        mov esi, sett_arena
+        add esi, [ebx + 8]
+        mov edi, ssh_auth_keys
+        cld
+        rep movsb
+.sal_done:
+        popad
+        ret
+
+;-----------------------------------------------------------------------
+; ssh_hex_nibble - read one hex nibble at ESI (advancing it)
+;   Out: AL = 0..15 and CF clear, or CF set if [ESI] is not a hex digit
+;-----------------------------------------------------------------------
+ssh_hex_nibble:
+        mov al, [esi]
+        inc esi
+        cmp al, '0'
+        jb .hn_bad
+        cmp al, '9'
+        jbe .hn_num
+        cmp al, 'A'
+        jb .hn_bad
+        cmp al, 'F'
+        jbe .hn_up
+        cmp al, 'a'
+        jb .hn_bad
+        cmp al, 'f'
+        ja .hn_bad
+        sub al, 'a' - 10
+        clc
+        ret
+.hn_up:
+        sub al, 'A' - 10
+        clc
+        ret
+.hn_num:
+        sub al, '0'
+        clc
+        ret
+.hn_bad:
+        stc
+        ret
+
+;-----------------------------------------------------------------------
+; ssh_parse_hex_key - parse exactly 64 hex chars at ESI into ssh_key_tmp
+;   Out: CF clear on success (32 bytes in ssh_key_tmp); CF set on any error
+;-----------------------------------------------------------------------
+ssh_parse_hex_key:
+        pushad
+        mov edi, ssh_key_tmp
+        mov ecx, 32
+.pk_loop:
+        call ssh_hex_nibble
+        jc .pk_bad
+        shl al, 4
+        mov dl, al
+        call ssh_hex_nibble
+        jc .pk_bad
+        or dl, al
+        mov [edi], dl
+        inc edi
+        loop .pk_loop
+        call skip_spaces
+        cmp byte [esi], 0
+        jne .pk_bad
+        xor eax, eax
+        mov [esp + 28], eax
+        popad
+        clc
+        ret
+.pk_bad:
+        mov dword [esp + 28], 1
+        popad
+        stc
+        ret
+
+ssh_key_tmp: times 32 db 0
+
+;-----------------------------------------------------------------------
+; ssh_authkeys_add - append ssh_key_tmp (32 bytes) to the authorized keys
+;   Out: CF clear on success; CF set when the list is full
+;-----------------------------------------------------------------------
+ssh_authkeys_add:
+        pushad
+        mov eax, [ssh_auth_key_count]
+        cmp eax, SSH_AUTH_MAX_KEYS
+        jae .ska_full
+        shl eax, 5
+        add eax, ssh_auth_keys
+        mov edi, eax
+        mov esi, ssh_key_tmp
+        mov ecx, 32
+        cld
+        rep movsb
+        inc dword [ssh_auth_key_count]
+        mov edi, ssh_auth_path
+        mov esi, ssh_auth_name
+        mov edx, ssh_auth_keys
+        mov ecx, [ssh_auth_key_count]
+        shl ecx, 5
+        call sett_kv_set_bin
+        call sett_save
+        popad
+        clc
+        ret
+.ska_full:
+        popad
+        stc
+        ret
+
+;-----------------------------------------------------------------------
+; ssh_authkeys_clear - remove every authorized key and reload
+;-----------------------------------------------------------------------
+ssh_authkeys_clear:
+        pushad
+        mov edi, ssh_auth_path
+        mov esi, ssh_auth_name
+        call sett_kv_del
+        call sett_save
+        call ssh_authkeys_load
+        popad
+        ret
+
+;-----------------------------------------------------------------------
+; ssh_authkeys_list - print the count and each key as 64 hex digits
+;-----------------------------------------------------------------------
+ssh_authkeys_list:
+        pushad
+        mov esi, ssh_key_count_str
+        call vga_print
+        mov eax, [ssh_auth_key_count]
+        call vga_print_dec
+        mov al, 10
+        call vga_putchar
+        mov dword [.skl_idx], 0
+.skl_loop:
+        mov eax, [.skl_idx]
+        cmp eax, [ssh_auth_key_count]
+        jae .skl_done
+        mov esi, ssh_key_item_str
+        call vga_print
+        mov eax, [.skl_idx]
+        shl eax, 5
+        add eax, ssh_auth_keys
+        mov ebx, eax
+        mov dword [.skl_d], 0
+.skl_dword:
+        mov eax, [.skl_d]
+        cmp eax, 8
+        jae .skl_nl
+        mov eax, [ebx]
+        call vga_print_hex
+        add ebx, 4
+        inc dword [.skl_d]
+        jmp .skl_dword
+.skl_nl:
+        mov al, 10
+        call vga_putchar
+        inc dword [.skl_idx]
+        jmp .skl_loop
+.skl_done:
+        popad
+        ret
+.skl_idx: dd 0
+.skl_d: dd 0
+
+ssh_key_count_str: db "ssh keys: ", 0
+ssh_key_item_str: db "  ", 0
+ssh_key_added_str: db "ssh: key added", 10, 0
+ssh_key_cleared_str: db "ssh: keys cleared", 10, 0
+ssh_key_full_str: db "ssh: authorized key list is full", 10, 0
+ssh_key_badhex_str: db "ssh: key must be 64 hex characters", 10, 0
+ssh_key_usage_str: db "usage: ssh key add <64 hex> | list | clear", 10, 0
+ssh_key_word:      db "key", 0
+ssh_key_add_word:  db "add", 0
+ssh_key_list_word: db "list", 0
+ssh_key_clear_word: db "clear", 0
 
 ssh_pk_method: db "publickey"
 ssh_pk_method_len: equ 9
@@ -1720,12 +1987,23 @@ ssh_do_auth:
         add eax, 19
         mov [.au_pk], eax
 
-        ; Authorized-key check.
+        ; Authorized-key check: the presented key must match one of the
+        ; provisioned keys in ssh_auth_keys.
+        mov dword [.au_keyidx], 0
+.au_key_loop:
+        mov eax, [.au_keyidx]
+        cmp eax, [ssh_auth_key_count]
+        jae .au_fail
+        shl eax, 5                      ; index * 32
+        add eax, ssh_auth_keys
         mov esi, [.au_pk]
-        mov edi, ssh_auth_pk
+        mov edi, eax
         mov ecx, 32
         repe cmpsb
-        jne .au_fail
+        je .au_key_ok
+        inc dword [.au_keyidx]
+        jmp .au_key_loop
+.au_key_ok:
 
         ; A probe (has_signature = false) only asks whether this key is
         ; acceptable: answer SSH_MSG_USERAUTH_PK_OK and await the signed
@@ -1854,6 +2132,7 @@ ssh_do_auth:
 .au_pk: dd 0
 .au_sig: dd 0
 .au_msg_len: dd 0
+.au_keyidx: dd 0
 
 ;-----------------------------------------------------------------------
 ; ssh_do_exec - channel open + a small, harmless exec allowlist

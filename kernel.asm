@@ -968,6 +968,9 @@ kernel_entry:
         ; The machine's SSH host identity: load the persisted Ed25519 seed or
         ; generate and persist one, before any listener could sign with it.
         call ssh_hostkey_ensure
+        ; The SSH authorized keys, from the same hive: empty until the console
+        ; provisions one with `ssh key add`, so logins are default-deny.
+        call ssh_authkeys_load
         ; The interfaces this machine serves, and their bindings under
         ; \RpcControl. Registered after the Sett is loaded, because a binding
         ; is a Sett value and has to be written into the machine hive.
