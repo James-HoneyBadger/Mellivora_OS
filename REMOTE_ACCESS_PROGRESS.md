@@ -472,8 +472,17 @@ and key rotation are documented in `docs/REMOTE_ACCESS.md` §4.
 ### Gate result
 
 **PASS.** All qualification checks green on the isolated branch
-`dev/remote-access-ssh`. Release candidate is the current branch head
-(`9994137`); it is not merged into main, not pushed, and no release is
-published, per the directive.
+`dev/remote-access-ssh`.
+
+### Publication (maintainer-approved)
+
+On maintainer instruction ("sync to github, release this"), the branch was
+pushed to the repository's current location (`James-HoneyBadger/MellivoraOS`;
+the old `Mellivora_OS` name redirects) and published as a **pre-release**:
+
+- Branch: `origin/dev/remote-access-ssh` (head `0afecb6`).
+- Release: tag `remote-access-ssh-rc1`, "Mellivora remote access + native
+  SSH-2 (RC1)", marked pre-release, targeting `dev/remote-access-ssh`.
+- Not merged into `main`.
 
 
