@@ -61,6 +61,10 @@ typedef struct {
     i32 (*aead_decrypt)(u8 *m, u32 *mlen, const u8 *c, u32 clen,
                         const u8 *ad, u32 adlen,
                         const u8 *npub12, const u8 *k32);        /* 56 */
+    i32 (*chacha20_xor_ic)(u8 *c, const u8 *m, u32 mlen,
+                           const u8 *nonce8, u32 ic, const u8 *k32); /* 60 */
+    i32 (*poly1305)(u8 *tag16, const u8 *in, u32 inlen,
+                    const u8 *k32);                              /* 64 */
 } cmod_header;
 
 #define MV_OFFSETOF(type, field) ((u32)__builtin_offsetof(type, field))
@@ -70,7 +74,7 @@ typedef struct {
 MV_STATIC_ASSERT(sizeof(u32) == 4, u32_size);
 MV_STATIC_ASSERT(sizeof(void *) == 4, pointer_size);
 MV_STATIC_ASSERT(sizeof(cmod_host) == 20, cmod_host_size);
-MV_STATIC_ASSERT(sizeof(cmod_header) == 60, cmod_header_size);
+MV_STATIC_ASSERT(sizeof(cmod_header) == 68, cmod_header_size);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_host, api_version) == 0, cmod_host_api);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_host, size) == 4, cmod_host_size_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_host, add) == 8, cmod_host_add_off);
@@ -91,5 +95,7 @@ MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, ed25519_sign) == 44, cmod_sign_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, ed25519_verify) == 48, cmod_verify_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, aead_encrypt) == 52, cmod_aead_enc_off);
 MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, aead_decrypt) == 56, cmod_aead_dec_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, chacha20_xor_ic) == 60, cmod_chacha20_off);
+MV_STATIC_ASSERT(MV_OFFSETOF(cmod_header, poly1305) == 64, cmod_poly1305_off);
 
 #endif /* MV_CMOD_H */

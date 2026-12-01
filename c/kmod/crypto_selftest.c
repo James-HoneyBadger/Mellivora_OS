@@ -10,6 +10,7 @@
  *   SHA-256            FIPS 180-4, "abc"
  *   HMAC-SHA256        RFC 4231 test case 1
  *   HKDF-SHA256        RFC 5869 test case 1
+ *   SSH chacha20-poly1305@openssh.com - independent ChaCha20/Poly1305 vector
  *
  * Returns 0 when every vector passes, -1 otherwise. It never prints: the
  * caller owns the console and maps the result to a reason string.
@@ -20,8 +21,10 @@
 #include "crypto_auth_hmacsha256.h"
 #include "crypto_hash_sha256.h"
 #include "crypto_kdf_hkdf_sha256.h"
+#include "crypto_onetimeauth_poly1305.h"
 #include "crypto_scalarmult_curve25519.h"
 #include "crypto_sign_ed25519.h"
+#include "crypto_stream_chacha20.h"
 #include "utils.h"
 
 static int check_ed25519(void)
@@ -266,6 +269,106 @@ static int check_hkdf_sha256(void)
     return sodium_memcmp(out, want, sizeof out) == 0 ? 0 : -1;
 }
 
+static int check_ssh_chachapoly(void)
+{
+    /* OpenSSH's chacha20-poly1305@openssh.com is the original ChaCha20
+     * (8-byte nonce, 64-bit counter) plus Poly1305, NOT the IETF AEAD: the
+     * nonce is the sequence number, the length field is encrypted with a
+     * separate header key (counter 0) and the body with the main key
+     * (counter 1), and the tag (keyed from the main key's counter-0 keystream)
+     * covers encrypted length || encrypted body. Vectors below come from an
+     * independent pure-Python ChaCha20/Poly1305 implementation. */
+    static const u8 main_key[32] = {
+        0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07,
+        0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f,
+        0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
+        0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f,
+    };
+    static const u8 hdr_key[32] = {
+        0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27,
+        0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f,
+        0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37,
+        0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f,
+    };
+    static const u8 body[52] = {
+        0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47,
+        0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f,
+        0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57,
+        0x58, 0x59, 0x5a, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f,
+        0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67,
+        0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f,
+        0x70, 0x71, 0x72, 0x73,
+    };
+    static const u8 want_poly_key[32] = {
+        0x39, 0xfd, 0x2b, 0x7d, 0xd9, 0xc5, 0x19, 0x6a,
+        0x8d, 0xbd, 0x03, 0x77, 0xb8, 0xdc, 0x4a, 0x49,
+        0x8a, 0x35, 0xd8, 0x6f, 0xbc, 0xde, 0x6a, 0xcc,
+        0xb2, 0xcc, 0x7d, 0x4c, 0xd8, 0xea, 0x24, 0x92,
+    };
+    static const u8 want_header[4] = {
+        0x94, 0x45, 0x0e, 0x1d,
+    };
+    static const u8 want_body[52] = {
+        0x58, 0xf9, 0x00, 0x72, 0xe9, 0xa3, 0xe0, 0x96,
+        0x5b, 0x28, 0x16, 0x2a, 0xe3, 0x0e, 0x00, 0x68,
+        0xa8, 0xe0, 0xa1, 0xa6, 0xb5, 0xf8, 0x0d, 0x0b,
+        0xb4, 0xa1, 0xa6, 0x49, 0x76, 0x68, 0x2b, 0x03,
+        0x12, 0x69, 0x6a, 0x0e, 0xb5, 0x8b, 0x5a, 0x3a,
+        0xf5, 0xe8, 0x32, 0x4f, 0x08, 0x63, 0x6e, 0x53,
+        0xeb, 0xd1, 0x84, 0x2d,
+    };
+    static const u8 want_tag[16] = {
+        0x97, 0x53, 0xc1, 0xd8, 0x0c, 0x2b, 0x41, 0x97,
+        0x5f, 0xd8, 0x3f, 0xbf, 0xbd, 0xaf, 0xd8, 0x28,
+    };
+    u8 seq8[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };  /* sequence number 0, BE */
+    u8 len_be[4] = { 0, 0, 0, 68 };            /* packet_length = 52 + 16 */
+    u8 zeros[32] = { 0 };
+    u8 poly_key[32];
+    u8 header_enc[4];
+    u8 body_enc[52];
+    u8 dec_body[52];
+    u8 tag[16];
+    u8 mac_in[4 + 52];
+    u32 i;
+
+    if (crypto_stream_chacha20_xor_ic(poly_key, zeros, sizeof zeros, seq8, 0,
+            main_key) != 0)
+        return -1;
+    if (sodium_memcmp(poly_key, want_poly_key, sizeof poly_key) != 0)
+        return -1;
+
+    if (crypto_stream_chacha20_xor_ic(header_enc, len_be, sizeof len_be, seq8,
+            0, hdr_key) != 0)
+        return -1;
+    if (sodium_memcmp(header_enc, want_header, sizeof header_enc) != 0)
+        return -1;
+
+    if (crypto_stream_chacha20_xor_ic(body_enc, body, sizeof body, seq8, 1,
+            main_key) != 0)
+        return -1;
+    if (sodium_memcmp(body_enc, want_body, sizeof body_enc) != 0)
+        return -1;
+
+    for (i = 0; i < 4; i++)
+        mac_in[i] = header_enc[i];
+    for (i = 0; i < sizeof body; i++)
+        mac_in[4 + i] = body_enc[i];
+    if (crypto_onetimeauth_poly1305(tag, mac_in, sizeof mac_in, poly_key) != 0)
+        return -1;
+    if (sodium_memcmp(tag, want_tag, sizeof tag) != 0)
+        return -1;
+
+    /* Decrypt round-trip. */
+    if (crypto_stream_chacha20_xor_ic(dec_body, body_enc, sizeof body_enc,
+            seq8, 1, main_key) != 0)
+        return -1;
+    if (sodium_memcmp(dec_body, body, sizeof body) != 0)
+        return -1;
+
+    return 0;
+}
+
 i32 crypto_selftest(void)
 {
     i32 rc;
@@ -288,5 +391,8 @@ i32 crypto_selftest(void)
     rc = check_hkdf_sha256();
     if (rc != 0)
         return 6;
+    rc = check_ssh_chachapoly();
+    if (rc != 0)
+        return 7;
     return 0;
 }

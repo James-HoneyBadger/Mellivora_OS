@@ -274,6 +274,7 @@ cmd_props_str:  db "props", 0
 cmd_gfx_str:    db "gfx", 0
 cmd_ping_str:   db "ping", 0
 cmd_ifconfig_str: db "ifconfig", 0
+cmd_ssh_str:    db "ssh", 0
 cmd_dhcp_str:   db "dhcp", 0
 cmd_arp_str:    db "arp", 0
 cmd_scrsaver_str: db "scrsaver", 0

@@ -20,7 +20,7 @@
 ; Module header, at offset 0 of the blob.
 CMS_MAGIC       equ 0x444F4D43      ; 'CMOD' little-endian
 CMS_VERSION     equ 1
-CMS_SIZE        equ 60              ; sizeof(struct cmod_header)
+CMS_SIZE        equ 68              ; sizeof(struct cmod_header)
 CMS_OFF_MAGIC   equ 0
 CMS_OFF_VERSION equ 4
 CMS_OFF_SIZE    equ 8
@@ -36,6 +36,8 @@ CMS_OFF_EDSIGN      equ 44
 CMS_OFF_EDVERIFY    equ 48
 CMS_OFF_AEAD_ENC    equ 52
 CMS_OFF_AEAD_DEC    equ 56
+CMS_OFF_CHACHA20    equ 60
+CMS_OFF_POLY1305    equ 64
 
 ; Host table, passed to init().
 CMH_VERSION     equ 2
@@ -119,6 +121,8 @@ cmod_host_randombytes:
 ;   cmod_aead_encrypt      EDI=block  (8 dwords: c,clen_ptr,m,mlen,
 ;                                       ad,adlen,npub,key)
 ;   cmod_aead_decrypt      EDI=block  (same layout)
+;   cmod_chacha20_xor_ic   EDI=block  (6 dwords: c,m,mlen,nonce8,ic,key)
+;   cmod_poly1305          EDI=tag16  ESI=in  ECX=inlen  EDX=key32
 ;-----------------------------------------------------------------------
 
 ; cmod_push2 helper not used; each wrapper is explicit so the stack offsets
@@ -269,6 +273,39 @@ cmod_aead_decrypt:
         push dword [esi + 0]            ; m
         call ebx
         add esp, 32
+        mov [esp + 28], eax
+        popad
+        ret
+
+cmod_chacha20_xor_ic:
+        pushad
+        mov esi, [esp + 0]              ; block
+        mov ebx, [cmod_blob + CMS_OFF_CHACHA20]
+        push dword [esi + 20]           ; key
+        push dword [esi + 16]           ; ic
+        push dword [esi + 12]           ; nonce8
+        push dword [esi + 8]            ; mlen
+        push dword [esi + 4]            ; m
+        push dword [esi + 0]            ; c
+        call ebx
+        add esp, 24
+        mov [esp + 28], eax
+        popad
+        ret
+
+cmod_poly1305:
+        pushad
+        mov eax, [esp + 20]             ; key (EDX)
+        mov esi, [esp + 24]             ; inlen (ECX)
+        mov edi, [esp + 4]              ; in (ESI)
+        mov ecx, [esp + 0]              ; tag (EDI)
+        mov ebx, [cmod_blob + CMS_OFF_POLY1305]
+        push eax                        ; key
+        push esi                        ; inlen
+        push edi                        ; in
+        push ecx                        ; tag
+        call ebx
+        add esp, 16
         mov [esp + 28], eax
         popad
         ret

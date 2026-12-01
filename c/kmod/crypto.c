@@ -14,8 +14,10 @@
 #include "crypto_aead_chacha20poly1305.h"
 #include "crypto_hash_sha256.h"
 #include "crypto_kdf_hkdf_sha256.h"
+#include "crypto_onetimeauth_poly1305.h"
 #include "crypto_scalarmult_curve25519.h"
 #include "crypto_sign_ed25519.h"
+#include "crypto_stream_chacha20.h"
 
 i32
 cmod_x25519_base(u8 *pk32, const u8 *sk32)
@@ -106,4 +108,19 @@ cmod_aead_decrypt(u8 *m, u32 *mlen, const u8 *c, u32 clen,
     }
     *mlen = (u32) out;
     return 0;
+}
+
+i32
+cmod_chacha20_xor_ic(u8 *c, const u8 *m, u32 mlen,
+                     const u8 *nonce8, u32 ic, const u8 *k32)
+{
+    return crypto_stream_chacha20_xor_ic(c, m, (unsigned long long) mlen,
+                                         nonce8, (uint64_t) ic, k32);
+}
+
+i32
+cmod_poly1305(u8 *tag16, const u8 *in, u32 inlen, const u8 *k32)
+{
+    return crypto_onetimeauth_poly1305(tag16, in, (unsigned long long) inlen,
+                                       k32);
 }

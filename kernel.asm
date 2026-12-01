@@ -1070,4 +1070,5 @@ kernel_entry:
 %include "kernel/firewall.inc"
 %include "kernel/remote.inc"
 %include "kernel/share.inc"
+%include "kernel/sshd.inc"
 %include "kernel/data.inc"

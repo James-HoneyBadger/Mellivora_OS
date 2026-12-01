@@ -181,6 +181,59 @@ cmod_crypto_check:
         call cch_eq
         jnz .fail5
 
+        ; --- 6. SSH chacha20-poly1305@openssh.com primitives ---------
+        ; Zero a 32-byte input for keystream derivation.
+        mov edi, cmodcheck_buf
+        xor eax, eax
+        mov ecx, 8
+        cld
+        rep stosd
+        ; poly_key = ChaCha20 keystream (counter 0), 32 bytes.
+        mov dword [cch_xor_blk + 0], cmodcheck_buf + 32   ; c
+        mov dword [cch_xor_blk + 4], cmodcheck_buf + 0    ; m (zeros)
+        mov dword [cch_xor_blk + 8], 32
+        mov dword [cch_xor_blk + 12], cch_chacha_seq
+        mov dword [cch_xor_blk + 16], 0
+        mov dword [cch_xor_blk + 20], cch_chacha_key
+        mov edi, cch_xor_blk
+        call cmod_chacha20_xor_ic
+        test eax, eax
+        jnz .fail6
+        mov edi, cmodcheck_buf + 32
+        mov esi, cch_chacha_poly_want
+        mov ecx, 32
+        call cch_eq
+        jnz .fail6
+        ; header_enc = length (big-endian 68) XOR counter-0 keystream.
+        mov dword [cch_xor_blk + 0], cmodcheck_buf + 64   ; c
+        mov dword [cch_xor_blk + 4], cch_chacha_hdr_in    ; m
+        mov dword [cch_xor_blk + 8], 4
+        mov dword [cch_xor_blk + 12], cch_chacha_seq
+        mov dword [cch_xor_blk + 16], 0
+        mov dword [cch_xor_blk + 20], cch_chacha_key
+        mov edi, cch_xor_blk
+        call cmod_chacha20_xor_ic
+        test eax, eax
+        jnz .fail6
+        mov edi, cmodcheck_buf + 64
+        mov esi, cch_chacha_hdr_want
+        mov ecx, 4
+        call cch_eq
+        jnz .fail6
+        ; tag = Poly1305(header_enc, poly_key).
+        mov edi, cmodcheck_buf + 68   ; tag out
+        mov esi, cmodcheck_buf + 64   ; in = header_enc (4 bytes)
+        mov ecx, 4
+        mov edx, cmodcheck_buf + 32   ; key = poly_key
+        call cmod_poly1305
+        test eax, eax
+        jnz .fail6
+        mov edi, cmodcheck_buf + 68
+        mov esi, cch_poly_want
+        mov ecx, 16
+        call cch_eq
+        jnz .fail6
+
         xor eax, eax
         mov [esp + 28], eax
         popad
@@ -204,6 +257,10 @@ cmod_crypto_check:
         ret
 .fail5:
         mov dword [esp + 28], 5
+        popad
+        ret
+.fail6:
+        mov dword [esp + 28], 6
         popad
         ret
 
@@ -292,3 +349,15 @@ cch_hkdf_info:  db 0xf0,0xf1,0xf2,0xf3,0xf4,0xf5,0xf6,0xf7,0xf8,0xf9
 cch_hkdf_okm:   db 0x3c,0xb2,0x5f,0x25,0xfa,0xac,0xd5,0x7a,0x90,0x43,0x4f,0x64,0xd0,0x36,0x2f,0x2a
                 db 0x2d,0x2d,0x0a,0x90,0xcf,0x1a,0x5a,0x4c,0x5d,0xb0,0x2d,0x56,0xec,0xc4,0xc5,0xbf
                 db 0x34,0x00,0x72,0x08,0xd5,0xb8,0x87,0x18,0x58,0x65
+
+; OpenSSH chacha20-poly1305@openssh.com dispatch vector: key = 00..1f,
+; seq = 0, length = 68. Values computed by an independent ChaCha20/Poly1305.
+cch_xor_blk:        times 6 dd 0
+cch_chacha_seq:     times 8 db 0
+cch_chacha_key:     db 0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07,0x08,0x09,0x0a,0x0b,0x0c,0x0d,0x0e,0x0f
+                    db 0x10,0x11,0x12,0x13,0x14,0x15,0x16,0x17,0x18,0x19,0x1a,0x1b,0x1c,0x1d,0x1e,0x1f
+cch_chacha_hdr_in:  db 0x00,0x00,0x00,0x44
+cch_chacha_poly_want: db 0x39,0xfd,0x2b,0x7d,0xd9,0xc5,0x19,0x6a,0x8d,0xbd,0x03,0x77,0xb8,0xdc,0x4a,0x49
+                      db 0x8a,0x35,0xd8,0x6f,0xbc,0xde,0x6a,0xcc,0xb2,0xcc,0x7d,0x4c,0xd8,0xea,0x24,0x92
+cch_chacha_hdr_want:  db 0x39,0xfd,0x2b,0x39
+cch_poly_want:       db 0x03,0x95,0xad,0x1f,0xda,0x6f,0x13,0xe8,0x15,0x9c,0x85,0x9d,0x21,0xaf,0x6e,0xb3

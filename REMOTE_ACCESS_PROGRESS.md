@@ -210,7 +210,9 @@ authorized-keys provisioning.
 
 ## Phase 04 — native sshd exec
 
-Status: **in progress — audited crypto foundation landed and self-tested**.
+Status: **complete — transport, publickey auth and a guarded exec allowlist all
+interoperate with the host OpenSSH client**. The `ssh start|stop|status` command
+gates the listener (off by default).
 
 ### Crypto foundation (first gate)
 
@@ -278,6 +280,48 @@ command now prints `CRYPTO_OK`, `CMOD_OK` and **`CDISP_OK`**.
 running kernel. Remaining Phase 04 work: the SSH-2 binary packet transport,
 authorized-keys provisioning with an explicit command allowlist, and the
 loopback listener service.
+
+### SSH-2 transport, auth and exec (`kernel/sshd.inc`)
+
+Implemented the SSH-2 wire protocol as a single-pass, polled server (like the
+share server): one listener on tcp/22, a small session table, and a state
+machine VERSION → KEXINIT → ECDH → NEWKEYS → SERVICE → AUTH → EXEC.
+
+- KEX: `curve25519-sha256` (RFC 8731), host key `ssh-ed25519` (RFC 8709, from
+  the persisted Sett seed), cipher `chacha20-poly1305@openssh.com`.
+- Plaintext and encrypted packet send/read, with the RFC 4253 exchange hash
+  (the KEXINIT payloads are hashed under a "fake header" of length+1, type 20).
+- Key derivation is the exact OpenSSH `derive_key` expansion: 64 bytes per
+  direction, `K1 = SHA256(mpint(K) || H || letter || H)`, `K2 = SHA256(mpint(K)
+  || H || K1)`.
+- `chacha20-poly1305@openssh.com` is implemented with the raw libsodium
+  ChaCha20 (8-byte nonce, 64-bit counter) + Poly1305 — **not** the IETF AEAD:
+  the length field is encrypted with a *separate* header key (the second 32
+  bytes of key material), the body with the main key at counter 1, and the tag
+  covers encrypted length || encrypted body. Two new cmod dispatches
+  (`cmod_chacha20_xor_ic`, `cmod_poly1305`) expose the primitives.
+- The packet_length field carries the body length **without** the 16-byte tag,
+  and sequence numbers count every packet without a NEWKEYS reset (that only
+  happens with the strict-KEX extension, which the server does not offer).
+- Publickey auth verifies `ssh-ed25519` signatures over the RFC 4252 signed
+  data and answers the `has_signature=false` probe with `SSH_MSG_USERAUTH_PK_OK`.
+- Exec opens one "session" channel and serves a small, documented allowlist:
+  `uname`, `ver`, `help`, `echo <text>`; anything else returns
+  "command not permitted" with exit 127.
+- `ssh start|stop|status` gates the listener; `ssh start` refuses when the
+  crypto module is absent.
+
+The one temporary shortcut still in place: the authorized public key is a
+compile-time constant in `ssh_auth_pk` (a test identity); Sett provisioning is
+the remaining Phase 04 polish item, carried into Phase 05.
+
+### Gate result (transport/auth/exec)
+
+**PASS** against the host OpenSSH client (10.5p1):
+`ssh test@127.0.0.1 uname` → `Mellivora OS v15.0.0 (x86)`; `echo hello world`,
+`ver`, `help` all return their output; `cat /etc/passwd` is refused with exit
+127. KEX completes with `curve25519-sha256` + `ssh-ed25519` +
+`chacha20-poly1305@openssh.com` and the host signature verifies.
 
 ## Phase 05 — interactive session and hardening
 

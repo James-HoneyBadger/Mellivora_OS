@@ -32,7 +32,7 @@ KERNEL_BASE = 0x00100000
 SLOT_BYTES = 0x20000          # kernel/data.inc
 CMS_MAGIC = 0x444F4D43        # 'CMOD', little-endian
 CMS_VERSION = 1
-CMS_SIZE = 60                 # sizeof(cmod_header)
+CMS_SIZE = 68                 # sizeof(cmod_header)
 HEADER_FIELDS = 15
 
 

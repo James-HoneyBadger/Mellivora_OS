@@ -44,6 +44,9 @@ i32 cmod_aead_encrypt(u8 *c, u32 *clen, const u8 *m, u32 mlen,
                       const u8 *ad, u32 adlen, const u8 *npub12, const u8 *k32);
 i32 cmod_aead_decrypt(u8 *m, u32 *mlen, const u8 *c, u32 clen,
                       const u8 *ad, u32 adlen, const u8 *npub12, const u8 *k32);
+i32 cmod_chacha20_xor_ic(u8 *c, const u8 *m, u32 mlen,
+                         const u8 *nonce8, u32 ic, const u8 *k32);
+i32 cmod_poly1305(u8 *tag16, const u8 *in, u32 inlen, const u8 *k32);
 
 /* Reasons, in the order the checks run. The kernel prints the code, so a
  * failure names the check that failed instead of "something went wrong". */
@@ -415,4 +418,6 @@ const cmod_header cmod_export = {
     cmod_ed25519_verify,
     cmod_aead_encrypt,
     cmod_aead_decrypt,
+    cmod_chacha20_xor_ic,
+    cmod_poly1305,
 };
