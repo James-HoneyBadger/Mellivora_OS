@@ -1,5 +1,20 @@
 # Mellivora OS - Changelog
 
+## v15.1.0 - Native SSH-2 remote access
+
+- Guest-native SSH-2 server: `curve25519-sha256` KEX, `ssh-ed25519` host key
+  (persisted Sett seed), `chacha20-poly1305@openssh.com`, public-key-only auth
+  with default-deny authorized keys (`ssh key add|list|clear`), and a
+  non-interactive exec allowlist (`uname`, `ver`, `help`, `echo`). Listener
+  default-off (`ssh start|stop|status`).
+- Interactive shell/PTY deferred: no PTY abstraction, so the server refuses
+  `pty-req`/`shell` with `SSH_MSG_CHANNEL_FAILURE` instead of faking one.
+- Kernel CSPRNG (BLAKE2b) wired to `/dev/random`; NASM↔C crypto dispatch so
+  the kernel drives libsodium.
+- Serial console and MVSH native-protocol host client tooling.
+- Hardening: per-session KEX state, prompt session reclamation on disconnect,
+  bounded packet/string parsing, capped exec output.
+
 ## v15.0.0 - M5 closed: one image, one toolchain, and the last three debts
 
 M5 has been called closed since v14.0.0 while four things it claimed were true
