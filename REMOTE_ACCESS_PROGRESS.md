@@ -334,6 +334,29 @@ Verified end to end: with no keys `ssh` is refused ("Permission denied
 127. KEX completes with `curve25519-sha256` + `ssh-ed25519` +
 `chacha20-poly1305@openssh.com` and the host signature verifies.
 
+### Concurrency and slot-reclaim fixes + validation matrix
+
+`tests/test_sshd.py` boots a disposable guest, provisions a key, and drives the
+host OpenSSH client through a 9-case matrix (default deny, auth, echo, denied
+command, wrong key, wrong pinned host key, two concurrent sessions, reconnect).
+It exposed two defects, both now fixed in `kernel/sshd.inc`:
+
+1. **Cross-contaminated handshakes.** The client version line, client KEXINIT
+   and our KEXINIT were globals written in one session step and consumed in a
+   later step, so two concurrent handshakes corrupted each other's exchange-hash
+   inputs ("incorrect signature"). All three now live in the session record
+   (`SSH_S_CVER`, `SSH_S_CKEX`, `SSH_S_SKEX` plus their length fields); the
+   session record grew to 4972 + RX-buf bytes.
+2. **Slot exhaustion.** A peer that aborted mid-handshake (refused key, wrong
+   host key) left its session parked until the 6-second handshake deadline, so
+   four rapid connections filled all `SSH_MAX_SESS` slots and the next client
+   was closed with "connection closed". `ssh_session_step` now frees any
+   non-EXEC session as soon as its socket is no longer `TCP_ESTABLISHED`.
+
+Result: `python3 tests/test_sshd.py` → 9/9 PASS; `make lint`, `check-boot`,
+`check-cmodule` PASS; `tests/test_loader.sh` and `tests/test_mvsh_client.py`
+(7/7) PASS.
+
 ## Phase 05 — interactive session and hardening
 
 Status: pending.

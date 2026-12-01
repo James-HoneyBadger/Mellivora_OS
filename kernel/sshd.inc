@@ -22,6 +22,9 @@ SSH_MAX_SESS    equ 4
 SSH_RX_BUF      equ 2048
 SSH_DEADLINE    equ 600                 ; ticks per handshake step
 SSH_MAX_PACKET  equ 0x8000              ; 32 KB
+SSH_CVER_MAX    equ 64                  ; client identification line
+SSH_CKEX_MAX    equ 4096                ; bounded client KEXINIT payload
+SSH_SKEX_MAX    equ 512                 ; our own KEXINIT payload
 
 ; Session states.
 SSH_S_FREE      equ 0
@@ -34,7 +37,9 @@ SSH_S_AUTH      equ 6
 SSH_S_EXEC      equ 7
 
 ; Session record offsets. The record holds the rx buffer inline so a packet
-; split across polls is not lost.
+; split across polls is not lost, and the exchange-hash inputs (client
+; version, client KEXINIT, our KEXINIT) inline so concurrent handshakes cannot
+; cross-contaminate each other.
 SSH_S_STATE     equ 0
 SSH_S_SOCK      equ 4
 SSH_S_DEADLINE  equ 8
@@ -54,8 +59,14 @@ SSH_S_MAIN_C2S  equ 160
 SSH_S_HDR_C2S   equ 192
 SSH_S_MAIN_S2C  equ 224
 SSH_S_HDR_S2C   equ 256
-SSH_S_RXBUF     equ 288
-SSH_S_SIZE      equ 288 + SSH_RX_BUF
+SSH_S_CVER      equ 288                ; SSH_CVER_MAX bytes
+SSH_S_CVERLEN   equ 288 + SSH_CVER_MAX
+SSH_S_CKEX      equ 356                ; SSH_CKEX_MAX bytes
+SSH_S_CKEXLEN   equ 356 + SSH_CKEX_MAX
+SSH_S_SKEX      equ 4456               ; SSH_SKEX_MAX bytes
+SSH_S_SKEXLEN   equ 4456 + SSH_SKEX_MAX
+SSH_S_RXBUF     equ 4972
+SSH_S_SIZE      equ 4972 + SSH_RX_BUF
 
 ; SSH message numbers.
 SSH_MSG_DISCONNECT       equ 1
@@ -101,12 +112,6 @@ ssh_host_sk: times 64 db 0
 ; Buffers shared by the one-at-a-time session step.
 ssh_tx_buf:    times SSH_MAX_PACKET db 0
 ssh_hash_buf:  times SSH_MAX_PACKET db 0
-ssh_client_version: times 64 db 0
-ssh_client_version_len: dd 0
-ssh_client_kexinit:   times SSH_MAX_PACKET db 0
-ssh_client_kexinit_len: dd 0
-ssh_my_kexinit:   times 512 db 0
-ssh_my_kexinit_len: dd 0
 ssh_my_kexinit_cookie: times 16 db 0
 
 ssh_session_table: times SSH_MAX_SESS * SSH_S_SIZE db 0
@@ -441,6 +446,25 @@ ssh_session_free:
 ;-----------------------------------------------------------------------
 ssh_session_step:
         pushad
+        ; A peer that disconnects mid-handshake (e.g. a refused key or host
+        ; key) leaves the session parked in a state that never advances. The
+        ; only thing that reclaimed those slots was the handshake deadline,
+        ; which exhausts all SSH_MAX_SESS slots under rapid connects and makes
+        ; the next client get "connection closed". Drop such sessions as soon
+        ; as the socket is no longer established. The exec phase is excluded
+        ; because the client legitimately half-closes after its last packet
+        ; and the server still has the exit-status/close exchange to finish.
+        mov eax, [edi + SSH_S_STATE]
+        cmp eax, SSH_S_EXEC
+        je .step_alive
+        mov eax, [edi + SSH_S_SOCK]
+        cmp eax, -1
+        je .step_free
+        imul eax, SOCK_SIZE
+        lea ebp, [net_sock_table + eax]
+        cmp dword [ebp + SOCK_STATE], TCP_ESTABLISHED
+        jne .step_free
+.step_alive:
         mov eax, [edi + SSH_S_STATE]
         cmp eax, SSH_S_VERSION
         je .step_version
@@ -520,6 +544,11 @@ ssh_session_step:
         jc .step_done
 
 .step_done:
+        popad
+        ret
+
+.step_free:
+        call ssh_session_free
         popad
         ret
 
@@ -1097,7 +1126,7 @@ ssh_put_name_list:
 
 ;-----------------------------------------------------------------------
 ; ssh_read_version - read the client identification line
-;   Out: CF=0 when the line is complete (ssh_client_version set)
+;   Out: CF=0 when the line is complete (stored in the session's V_C slot)
 ;-----------------------------------------------------------------------
 ssh_read_version:
         pushad
@@ -1122,9 +1151,10 @@ ssh_read_version:
 .rv_no_cr:
         cmp eax, 64
         jae .rv_bad
-        mov [ssh_client_version_len], eax
+        mov edi, [.rv_sess]
+        mov [edi + SSH_S_CVERLEN], eax
         mov ecx, eax
-        mov edi, ssh_client_version
+        lea edi, [edi + SSH_S_CVER]
         cld
         rep movsb
         mov edi, [.rv_sess]
@@ -1160,7 +1190,10 @@ ssh_send_kexinit:
         mov ecx, 16
         call rng_bytes
 
-        mov edi, ssh_my_kexinit
+        ; Build our KEXINIT into the session's own I_S slot so concurrent
+        ; handshakes do not cross-contaminate the exchange hash.
+        mov edi, [.sk_sess]
+        lea edi, [edi + SSH_S_SKEX]
         mov esi, ssh_my_kexinit_cookie
         mov ecx, 16
         call ssh_put_bytes
@@ -1189,13 +1222,15 @@ ssh_send_kexinit:
         call ssh_put_u32                  ; reserved = 0
 
         mov eax, edi
-        sub eax, ssh_my_kexinit
-        mov [ssh_my_kexinit_len], eax
+        mov ebx, [.sk_sess]
+        sub eax, ebx
+        sub eax, SSH_S_SKEX
+        mov [ebx + SSH_S_SKEXLEN], eax
 
-        mov edi, [.sk_sess]
+        mov edi, ebx
         mov al, SSH_MSG_KEXINIT
-        mov esi, ssh_my_kexinit
-        mov ecx, [ssh_my_kexinit_len]
+        lea esi, [ebx + SSH_S_SKEX]
+        mov ecx, [ebx + SSH_S_SKEXLEN]
         call ssh_send_plain
         popad
         ret
@@ -1216,11 +1251,12 @@ ssh_read_kexinit:
         cmp ecx, 1
         jb .rk_bad
         dec ecx
-        cmp ecx, SSH_MAX_PACKET
+        cmp ecx, SSH_CKEX_MAX
         jae .rk_bad
-        mov [ssh_client_kexinit_len], ecx
+        mov edi, [.rk_sess]
+        mov [edi + SSH_S_CKEXLEN], ecx
         lea esi, [ssh_tx_buf + 1]
-        mov edi, ssh_client_kexinit
+        lea edi, [edi + SSH_S_CKEX]
         cld
         rep movsb
         xor eax, eax
@@ -1368,30 +1404,32 @@ ssh_build_exchange_hash:
         pushad
         mov edi, ssh_hash_buf
         ; string V_C
-        mov esi, ssh_client_version
-        mov ecx, [ssh_client_version_len]
+        mov esi, [ssh_cur_sess]
+        mov ebx, esi
+        lea esi, [esi + SSH_S_CVER]
+        mov ecx, [ebx + SSH_S_CVERLEN]
         call ssh_put_string
         ; string V_S
         mov esi, ssh_version_string
         mov ecx, ssh_version_len
         call ssh_put_string
         ; string I_C = fake header: len+1, then SSH2_MSG_KEXINIT, then payload
-        mov eax, [ssh_client_kexinit_len]
+        mov eax, [ebx + SSH_S_CKEXLEN]
         inc eax
         call ssh_put_u32
         mov al, SSH_MSG_KEXINIT
         call ssh_put_byte
-        mov esi, ssh_client_kexinit
-        mov ecx, [ssh_client_kexinit_len]
+        lea esi, [ebx + SSH_S_CKEX]
+        mov ecx, [ebx + SSH_S_CKEXLEN]
         call ssh_put_bytes
         ; string I_S = same construction from our KEXINIT payload
-        mov eax, [ssh_my_kexinit_len]
+        mov eax, [ebx + SSH_S_SKEXLEN]
         inc eax
         call ssh_put_u32
         mov al, SSH_MSG_KEXINIT
         call ssh_put_byte
-        mov esi, ssh_my_kexinit
-        mov ecx, [ssh_my_kexinit_len]
+        lea esi, [ebx + SSH_S_SKEX]
+        mov ecx, [ebx + SSH_S_SKEXLEN]
         call ssh_put_bytes
         ; string K_S = host key blob = string("ssh-ed25519") + string(pk)
         ; blob length = 4 + 11 + 4 + 32 = 51
