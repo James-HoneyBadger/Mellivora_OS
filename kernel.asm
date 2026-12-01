@@ -843,12 +843,17 @@ kernel_entry:
 
         ; Drain any stale bytes from the 8042 output buffer so that
         ; enabling interrupts does not deliver a spurious keyboard event.
+        ; A machine without an i8042 may return FFh forever. Bound the
+        ; drain even for a stuck controller: boot must not spin indefinitely.
+        mov ecx, 256
 .drain_8042:
         in al, 0x64
+        cmp al, 0xFF
+        je .drain_done
         test al, 1              ; Output buffer full?
         jz .drain_done
         in al, 0x60             ; Read and discard
-        jmp .drain_8042
+        loop .drain_8042
 .drain_done:
 
         ; Enable interrupts
