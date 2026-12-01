@@ -38,8 +38,8 @@ failure stops the run; do not claim a later step based on an earlier failure.
 | 5 | Run `sysinfo` | System information prints | Hardware/self-test report present |
 | 6 | `reboot`, then boot the ISO again and `cat /utmt/f.txt` | `File not found` | RAM root is volatile across restart |
 | 7 | Attach the blank disk (secondary master), boot the ISO | `ATA_SLOTS P-A-` (CD primary, disk secondary) | Topology reported, no `ATA_AMBIGUOUS` |
-| 8 | Choose `2. Install Mellivora OS` | Installer lists the disk with model and capacity, then asks for typed confirmation | Disk identity shown |
-| 9 | Type the disk model exactly as shown | `INSTALL_VERIFIED`, then `Installation complete. Remove the installation media and press Enter to restart.` | Installation verifies before reporting success |
+| 8 | Choose `2. Install Mellivora OS` | Installer lists disks with model and capacity; select with Up/Down and Enter | Disk identity shown |
+| 9 | Review disk and warning; select Erase and Install with Right, then Enter | `INSTALL_VERIFIED`, then `Installation complete; Shut Down and Restart choices` | Installation verifies before reporting success |
 | 10 | Detach the ISO (leave the **empty CD drive** in place), press Enter | Machine restarts | Restart is real, not a hang |
 | 11 | Boot from the installed disk, CD drive still empty on primary | `MELLIVORA_BOOT_OK` | Boots without removing or reordering the optical drive |
 | 12 | `echo utm-persist > /persist.txt; reboot; cat /persist.txt` | `utm-persist` reads back after reboot | Files persist on the installed disk |

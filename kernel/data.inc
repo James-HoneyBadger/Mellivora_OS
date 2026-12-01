@@ -485,11 +485,13 @@ msg_inst_targets_ser: db "INSTALL_TARGETS ", 0
 msg_inst_dev_ser:  db "INSTALL_DEV ", 0
 msg_inst_dash:     db " - ", 0
 msg_inst_mib:      db " MiB", 0
-msg_inst_prompt:   db "Enter the target number, or 'cancel': ", 0
+msg_inst_prompt:   db "Step 1/2 - Enter disk number (or cancel): ", 0
+msg_inst_selected: db "Selected disk:", 0x0A, 0
+msg_inst_empty_confirm: db "No confirmation entered. Type the model or cancel.", 0x0A, 0
 msg_inst_bad_number: db "No such target.", 0x0A, 0
 msg_inst_cancel_word: db "cancel", 0
-msg_inst_cancel:   db "INSTALL: cancelled", 0x0A, 0
-msg_inst_confirm:  db "Type the disk model exactly as shown to erase it: ", 0
+msg_inst_cancel:   db "INSTALL: cancelled; no disk changes made.", 0x0A, 0
+msg_inst_confirm:  db "Step 2/2 - ERASE selected disk? Type its model (or cancel): ", 0
 msg_inst_confirm_ser: db "INSTALL_CONFIRM", 0x0A, 0
 msg_inst_mismatch: db "Model does not match - cancelled.", 0x0A, 0
 msg_inst_start:    db "INSTALL_BEGIN", 0x0A, 0

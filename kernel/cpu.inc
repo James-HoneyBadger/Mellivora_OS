@@ -257,12 +257,23 @@ cpu_require_pentium4:
         je .crp_unsupported
         cmp dword [cpu_has_sse2], 0
         je .crp_unsupported
-        cmp dword [cpu_family], CPU_MIN_FAMILY
-        jb .crp_unsupported
+        cmp dword [cpu_has_cmov], 0
+        je .crp_unsupported
         popad
         ret
 
 .crp_unsupported:
+        ; VGA text memory is initialized; show the failure even without COM1.
+        mov esi, cpu_unsupported_screen
+        mov edi, 0xB8000
+.crp_screen:
+        lodsb
+        test al, al
+        jz .crp_report
+        mov ah, 0x4F
+        stosw
+        jmp .crp_screen
+.crp_report:
         mov esi, cpu_unsupported_msg
         call serial_print
         mov eax, [cpu_family]
@@ -360,7 +371,8 @@ cpu_enable_sse:
 
 ; Strings live in the code section: they are read-only and are printed before
 ; the data section is meaningful on the failure path.
-cpu_unsupported_msg:  db "CPU_UNSUPPORTED: Mellivora needs a Pentium 4 or later (fxsr+sse+sse2); found family ", 0
+cpu_unsupported_screen: db "Unsupported CPU: CMOV, FXSR, SSE and SSE2 required.", 0
+cpu_unsupported_msg:  db "CPU_UNSUPPORTED: Mellivora requires CMOV, FXSR, SSE and SSE2; found family ", 0
 cpu_unsupported_dot:  db " model ", 0
 cpu_unsupported_fxsr: db " fxsr=", 0
 cpu_unsupported_sse:  db " sse=", 0

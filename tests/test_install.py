@@ -76,7 +76,10 @@ def _boot(iso: Path, tmp: str, target: Path | None, sentinel: Path | None = None
     return proc, ser_path, mon_path
 
 
-def _wait_boot(ser: SerialConsole, proc: subprocess.Popen) -> str:
+from test_live import choose_live_menu
+
+def _wait_boot(ser: SerialConsole, proc: subprocess.Popen, mon: Monitor) -> str:
+    choose_live_menu(mon, proc)
     if not ser.wait_for("MELLIVORA_BOOT_OK", 60, proc):
         raise AssertionError("live CD never reached the shell")
     time.sleep(0.5)
@@ -117,16 +120,23 @@ def _blank(tmp: str, name: str, mb: int) -> Path:
     return p
 
 
-def _run_install(ser: SerialConsole, mon: Monitor, slot: str, model: str) -> None:
+def _run_install(ser: SerialConsole, mon: Monitor, slot: str) -> None:
     _send(ser, "install")
     if not _wait_serial(ser, "INSTALL_TARGETS", 20):
         raise AssertionError("installer did not enumerate targets")
     time.sleep(0.5)
-    _send(ser, slot)
+    import re
+    slots = list(dict.fromkeys(re.findall(r"INSTALL_DEV (\d+):", ser.text())))
+    if slot not in slots:
+        raise AssertionError(f"target {slot} absent from {slots}")
+    for _ in range(slots.index(slot)):
+        mon.send_key("down")
+    mon.send_key("ret")
     if not _wait_serial(ser, "INSTALL_CONFIRM", 20):
         raise AssertionError("installer did not ask for confirmation")
     time.sleep(0.3)
-    _send(ser, model)
+    mon.send_key("right")
+    mon.send_key("ret")
 
 
 def case_full_install(iso: Path, tmp: str) -> None:
@@ -135,9 +145,9 @@ def case_full_install(iso: Path, tmp: str) -> None:
     proc, ser_path, mon_path = _boot(iso, tmp, target)
     try:
         ser = SerialConsole(ser_path)
-        _wait_boot(ser, proc)
         mon = Monitor(mon_path)
-        _run_install(ser, mon, "2", "QEMU HARDDISK")
+        _wait_boot(ser, proc, mon)
+        _run_install(ser, mon, "2")
         if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
             raise AssertionError("install did not verify")
         if not _wait_serial(ser, "Installation complete", 20):
@@ -183,8 +193,7 @@ def case_boot_menu_install(iso: Path, tmp: str) -> None:
     try:
         ser = SerialConsole(ser_path)
         mon = Monitor(mon_path)
-        time.sleep(2.0)                 # let the boot menu appear
-        mon.cmd("sendkey 2", 0.5)       # choose Install
+        choose_live_menu(mon, proc, "2")
         if not _wait_serial(ser, "MELLIVORA_BOOT_OK", 90):
             raise AssertionError("live CD did not boot from the menu choice")
         if not _wait_serial(ser, "INSTALL_START", 30):
@@ -194,6 +203,42 @@ def case_boot_menu_install(iso: Path, tmp: str) -> None:
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+    print("PASS")
+
+
+def case_keyboard_install(iso: Path, tmp: str) -> None:
+    """Exercise the graphical keyboard and primary-master disk topology."""
+    print("  install: PS/2 keyboard, slot 0, confirmation and verification ...", end=" ", flush=True)
+    target = _blank(tmp, "keyboard-target.img", 512)
+    mon_path = os.path.join(tmp, "keyboard-mon.sock")
+    ser_path = os.path.join(tmp, "keyboard-ser.sock")
+    proc = subprocess.Popen(
+        [find_qemu()] + machine_args() + [
+            "-drive", f"file={target},format=raw,if=ide,index=0",
+            "-drive", f"file={iso},media=cdrom,if=ide,index=2",
+            "-boot", "d", "-display", "none",
+            "-serial", f"unix:{ser_path},server=on,wait=on",
+            "-monitor", f"unix:{mon_path},server,nowait"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        ser = SerialConsole(ser_path)
+        mon = Monitor(mon_path)
+        choose_live_menu(mon, proc, "2")
+        if not _wait_serial(ser, "INSTALL_TARGETS", 90):
+            raise AssertionError("installer did not enumerate targets")
+        time.sleep(1)
+        mon.send_key("ret")
+        if not _wait_serial(ser, "INSTALL_CONFIRM", 20):
+            raise AssertionError("keyboard selection did not reach confirmation: " + mon.screen())
+        mon.send_key("right")
+        mon.send_key("ret")
+        if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
+            raise AssertionError("keyboard installation did not verify: " + mon.screen())
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    if not _boot_magic(target):
+        raise AssertionError("keyboard installation lacks boot signature")
     print("PASS")
 
 
@@ -225,9 +270,9 @@ def case_persistence(iso: Path, tmp: str) -> None:
     proc, ser_path, mon_path = _boot(iso, tmp, target)
     try:
         ser = SerialConsole(ser_path)
-        _wait_boot(ser, proc)
         mon = Monitor(mon_path)
-        _run_install(ser, mon, "2", "QEMU HARDDISK")
+        _wait_boot(ser, proc, mon)
+        _run_install(ser, mon, "2")
         if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
             raise AssertionError("install did not verify")
     finally:
@@ -264,9 +309,9 @@ def case_empty_cd_boot(iso: Path, tmp: str) -> None:
     proc, ser_path, mon_path = _boot(iso, tmp, target)
     try:
         ser = SerialConsole(ser_path)
-        _wait_boot(ser, proc)
         mon = Monitor(mon_path)
-        _run_install(ser, mon, "2", "QEMU HARDDISK")
+        _wait_boot(ser, proc, mon)
+        _run_install(ser, mon, "2")
         if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
             raise AssertionError("install did not verify")
     finally:
@@ -310,12 +355,12 @@ def case_cancel_selection(iso: Path, tmp: str) -> None:
     proc, ser_path, mon_path = _boot(iso, tmp, target)
     try:
         ser = SerialConsole(ser_path)
-        _wait_boot(ser, proc)
         mon = Monitor(mon_path)
+        _wait_boot(ser, proc, mon)
         _send(ser, "install")
         if not _wait_serial(ser, "INSTALL_TARGETS", 20):
             raise AssertionError("installer did not enumerate targets")
-        _send(ser, "cancel")
+        mon.send_key("esc")
         if not _wait_serial(ser, "INSTALL: cancelled", 10):
             raise AssertionError("installer did not cancel")
     finally:
@@ -333,17 +378,19 @@ def case_cancel_confirmation(iso: Path, tmp: str) -> None:
     proc, ser_path, mon_path = _boot(iso, tmp, target)
     try:
         ser = SerialConsole(ser_path)
-        _wait_boot(ser, proc)
         mon = Monitor(mon_path)
+        _wait_boot(ser, proc, mon)
         _send(ser, "install")
         if not _wait_serial(ser, "INSTALL_TARGETS", 20):
             raise AssertionError("installer did not enumerate targets")
-        _send(ser, "2")
+        mon.send_key("ret")
         if not _wait_serial(ser, "INSTALL_CONFIRM", 20):
             raise AssertionError("installer did not ask for confirmation")
-        _send(ser, "NOT THE MODEL")
+        mon.send_key("ret")  # default Go Back, never erase
+        time.sleep(0.5)
+        mon.send_key("esc")
         if not _wait_serial(ser, "cancelled", 10):
-            raise AssertionError("installer did not cancel on a wrong model")
+            raise AssertionError("installer did not cancel after safe default Go Back")
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -359,9 +406,9 @@ def case_undersize(iso: Path, tmp: str) -> None:
     proc, ser_path, mon_path = _boot(iso, tmp, target)
     try:
         ser = SerialConsole(ser_path)
-        _wait_boot(ser, proc)
         mon = Monitor(mon_path)
-        _run_install(ser, mon, "2", "QEMU HARDDISK")
+        _wait_boot(ser, proc, mon)
+        _run_install(ser, mon, "2")
         if not _wait_serial(ser, "INSTALL_FAIL: disk too small", 20):
             raise AssertionError("undersized disk was not refused")
     finally:
@@ -378,10 +425,10 @@ def case_write_failure(iso: Path, tmp: str) -> None:
     proc, ser_path, mon_path = _boot(iso, tmp, target)
     try:
         ser = SerialConsole(ser_path)
-        _wait_boot(ser, proc)
         mon = Monitor(mon_path)
+        _wait_boot(ser, proc, mon)
         _send(ser, "fi_io")                 # arm every disk write to fail
-        _run_install(ser, mon, "2", "QEMU HARDDISK")
+        _run_install(ser, mon, "2")
         if not _wait_serial(ser, "INSTALL_FAIL", 30):
             raise AssertionError("write failure was not reported")
     finally:
@@ -403,9 +450,9 @@ def case_sentinel_untouched(iso: Path, tmp: str) -> None:
     proc, ser_path, mon_path = _boot(iso, tmp, target, sentinel)
     try:
         ser = SerialConsole(ser_path)
-        _wait_boot(ser, proc)
         mon = Monitor(mon_path)
-        _run_install(ser, mon, "2", "QEMU HARDDISK")
+        _wait_boot(ser, proc, mon)
+        _run_install(ser, mon, "2")
         if not _wait_serial(ser, "INSTALL_VERIFIED", 120):
             raise AssertionError("install did not verify")
     finally:
@@ -414,6 +461,51 @@ def case_sentinel_untouched(iso: Path, tmp: str) -> None:
 
     if _sha256(sentinel) != before:
         raise AssertionError("sentinel disk was modified during install")
+    print("PASS")
+
+
+def case_chainload_menu(iso: Path, tmp: str) -> None:
+    """Exercise option 4 and recover from an unbootable disk on the actual menu."""
+    print("  install: optical menu chainload and failed-chainload recovery ...", end=" ", flush=True)
+    target = _blank(tmp, "chainload-target.img", 128)
+    # First prove failed chainload returns to a working optical menu.
+    proc, ser_path, mon_path = _boot(iso, tmp, target)
+    try:
+        ser = SerialConsole(ser_path)
+        mon = Monitor(mon_path)
+        choose_live_menu(mon, proc, "4")
+        choose_live_menu(mon, proc, "2")
+        if not _wait_serial(ser, "INSTALL_TARGETS", 90):
+            raise AssertionError("optical installation did not start after failed chainload: " + mon.screen())
+        time.sleep(1)
+        mon.send_key("ret")
+        if not _wait_serial(ser, "INSTALL_CONFIRM", 20):
+            raise AssertionError("confirmation missing")
+        mon.send_key("right")
+        mon.send_key("ret")
+        if not _wait_serial(ser, "Installation complete", 120):
+            raise AssertionError("install failed")
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+    for choice in ("4", "1", "2"):
+        proc, ser_path, mon_path = _boot(iso, tmp, target)
+        try:
+            ser = SerialConsole(ser_path)
+            mon = Monitor(mon_path)
+            choose_live_menu(mon, proc, choice)
+            if not _wait_serial(ser, "MELLIVORA_BOOT_OK", 90):
+                raise AssertionError("menu choice " + choice + " failed: " + mon.screen())
+            if choice == "4" and "LIVE_BOOT" in ser.text():
+                raise AssertionError("chainload unexpectedly booted the live root")
+            if choice == "1" and "LIVE_BOOT" not in ser.text():
+                raise AssertionError("Try did not boot the live root")
+            if choice == "2" and not _wait_serial(ser, "INSTALL_TARGETS", 30):
+                raise AssertionError("Install did not start with installed disk attached")
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
     print("PASS")
 
 
@@ -438,6 +530,8 @@ def main() -> int:
     try:
         case_full_install(iso, str(workdir))
         case_boot_menu_install(iso, str(workdir))
+        case_keyboard_install(iso, str(workdir))
+        case_chainload_menu(iso, str(workdir))
         case_persistence(iso, str(workdir))
         case_empty_cd_boot(iso, str(workdir))
         case_cancel_selection(iso, str(workdir))

@@ -42,6 +42,7 @@ start:
         call print
 
         ; ---- Boot menu ------------------------------------------------
+boot_select:
         call boot_menu
         cmp byte [boot_mode], 3          ; "Boot from Hard Disk"
         je chainload_hd
@@ -727,40 +728,18 @@ put_char:
 ;-----------------------------------------------------------------------
 ; boot_menu - choose Try / Install / Diagnostics / Boot from Hard Disk
 ;
-; Defaults to Try after BOOT_MENU_TICKS BIOS ticks with no key. The kernel
+; Waits indefinitely for an explicit numbered selection. The kernel
 ; reads [boot_mode] (0 try, 1 install, 2 diagnostics) from the boot info;
 ; 3 is handled here as a chain-load of the first hard disk's MBR.
 ;-----------------------------------------------------------------------
-BOOT_MENU_TICKS equ 91                  ; ~5 s at 18.2 ticks/s
 
 boot_menu:
         mov si, msg_menu
         call print
-        mov ah, 0x00
-        int 0x1A                        ; CX:DX = BIOS tick count
-        mov [.menu_start], dx
 .menu_wait:
-        mov ah, 0x01
-        int 0x16                        ; ZF=1 when no key is waiting
-        jnz .menu_key
-        mov ah, 0x00
-        int 0x1A
-        mov bx, dx
-        sub bx, [.menu_start]
-        cmp bx, BOOT_MENU_TICKS
-        jb .menu_wait
-.menu_default:
-        mov byte [boot_mode], 0         ; Try
-        ret
-.menu_key:
         xor ah, ah
-        int 0x16                        ; AL = ASCII
+        int 0x16
         mov [menu_key_char], al
-        push ax
-        mov al, [menu_key_char]
-        call put_char                   ; echo the choice
-        pop ax
-        mov al, [menu_key_char]
         cmp al, '1'
         je .menu_default
         cmp al, '2'
@@ -770,6 +749,9 @@ boot_menu:
         cmp al, '4'
         je .menu_hd
         jmp .menu_wait
+.menu_default:
+        mov byte [boot_mode], 0         ; Try
+        ret
 .menu_install:
         mov byte [boot_mode], 1
         ret
@@ -779,7 +761,6 @@ boot_menu:
 .menu_hd:
         mov byte [boot_mode], 3
         ret
-.menu_start: dw 0
 
 ;-----------------------------------------------------------------------
 ; chainload_hd - read the first hard disk's MBR and jump to it
@@ -797,14 +778,25 @@ chainload_hd:
         mov si, hd_dap
         int 0x13
         jc .chd_fail
-        cmp word [0x7DFE], 0xAA55
+        push es
+        xor ax, ax
+        mov es, ax
+        cmp word [es:0x7DFE], 0xAA55
+        pop es
         jne .chd_fail
+        cli
+        xor ax, ax
+        mov ds, ax
+        mov es, ax
+        mov ss, ax
+        mov sp, 0x7C00
+        sti
         mov dl, 0x80
         jmp 0x0000:0x7C00
 .chd_fail:
         mov si, msg_hd_fail
         call print
-        jmp boot_menu
+        jmp boot_select
 
 hd_dap:
         db 0x10
@@ -830,7 +822,7 @@ msg_menu:      db "  Mellivora OS", 13, 10
                db "  2. Install Mellivora OS", 13, 10
                db "  3. System Diagnostics", 13, 10
                db "  4. Boot from Hard Disk", 13, 10
-               db "  Choose (default 1): ", 0
+               db "  Choose (1-4): ", 0
 msg_hd:        db "Booting from hard disk...", 13, 10, 0
 msg_hd_fail:   db "No bootable hard disk found.", 13, 10, 0
 

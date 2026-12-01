@@ -59,8 +59,7 @@ the shell, file management, and the archive's user-mode programs with writable
 temporary storage; attached disks are never written.
 Phase 03: native file-by-file installation (done, tests/test_install.py). The
 `install` shell command enumerates the real ATA disks (kept in their own slots
-past the live RAM slot), requires the disk model typed as target-specific
-confirmation, formats the disk with geometry derived from its capacity, creates
+past the live RAM slot), requires explicit selection of Erase and Install on a separate confirmation screen (Go Back is the default), formats the disk with geometry derived from its capacity, creates
 directories and installs every file from the archive, writes stage2 and the
 kernel, verifies them, and only then writes the boot sector - an interrupted
 install can never leave a disk that claims to boot. Cancel, undersize refusal,

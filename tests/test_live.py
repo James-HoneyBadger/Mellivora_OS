@@ -70,7 +70,17 @@ def _boot(iso: Path, disk: Path | None, tmp: str):
     return proc, mon_path, ser_path
 
 
-def _wait_boot(ser: SerialConsole, proc: subprocess.Popen, timeout: float = 60.0) -> str:
+def choose_live_menu(mon: Monitor, proc: subprocess.Popen, choice: str = "1") -> None:
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline and proc.poll() is None:
+        if "Choose (1-4)" in mon.screen():
+            mon.send_key(choice)
+            return
+    raise AssertionError("Live boot menu not displayed")
+
+
+def _wait_boot(ser: SerialConsole, proc: subprocess.Popen, mon: Monitor, timeout: float = 60.0) -> str:
+    choose_live_menu(mon, proc)
     if not ser.wait_for("MELLIVORA_BOOT_OK", timeout, proc):
         raise AssertionError("boot marker never appeared; serial:\n" + ser.text())
     time.sleep(0.5)
@@ -97,10 +107,11 @@ def _drive(ser: SerialConsole, mon: Monitor, cmd: str, expect: str, wait: float 
     return hay
 
 
-def _reboot(ser: SerialConsole, proc: subprocess.Popen, timeout: float = 60.0) -> bool:
+def _reboot(ser: SerialConsole, proc: subprocess.Popen, mon: Monitor, timeout: float = 60.0) -> bool:
     """Issue the shell's `reboot` and wait for a *new* boot marker after it."""
     mark = len(ser.text())
     ser.send_line("reboot")
+    choose_live_menu(mon, proc)
     deadline = time.time() + timeout
     while time.time() < deadline:
         if "MELLIVORA_BOOT_OK" in ser.text()[mark:]:
@@ -137,9 +148,9 @@ def case_boot_and_fs(iso: Path, tmp: str) -> None:
     proc, mon_path, ser_path = _boot(iso, None, tmp)
     try:
         ser = SerialConsole(ser_path)
-        boot_text = _wait_boot(ser, proc)
-        _required_markers(boot_text)
         mon = Monitor(mon_path)
+        boot_text = _wait_boot(ser, proc, mon)
+        _required_markers(boot_text)
 
         # A real filesystem, not a picture of one: create, write, read back.
         _send(ser, "mkdir /livetest")
@@ -162,13 +173,13 @@ def case_volatile(iso: Path, tmp: str) -> None:
     proc, mon_path, ser_path = _boot(iso, None, tmp)
     try:
         ser = SerialConsole(ser_path)
-        _wait_boot(ser, proc)
         mon = Monitor(mon_path)
+        _wait_boot(ser, proc, mon)
         _send(ser, "echo gone-after-reboot > /volatile.txt")
 
         # The shell's own reboot command: this is the same restart the
         # installer's completion screen must perform, exercised here first.
-        if not _reboot(ser, proc):
+        if not _reboot(ser, proc, mon):
             raise AssertionError("reboot did not return to the boot marker")
         time.sleep(0.5)
         out = _drive(ser, mon, "cat /volatile.txt", "File not found", wait=6.0)
@@ -189,18 +200,18 @@ def case_sentinel_untouched(iso: Path, tmp: str) -> None:
     proc, mon_path, ser_path = _boot(iso, sentinel, tmp)
     try:
         ser = SerialConsole(ser_path)
-        boot_text = _wait_boot(ser, proc)
+        mon = Monitor(mon_path)
+        boot_text = _wait_boot(ser, proc, mon)
         # The CD is primary master (P) and the disk secondary master (A):
         # the live session must see both without ever writing to the disk.
         if "ATA_SLOTS P-A-" not in boot_text:
             raise AssertionError(
                 "expected CD primary, disk secondary topology; got:\n" + boot_text)
-        mon = Monitor(mon_path)
         _send(ser, "echo live-write-only > /sentinel-test.txt")
         _send(ser, "mkdir /more-ram")
 
         # Reboot and boot the CD again: a full second live session.
-        if not _reboot(ser, proc):
+        if not _reboot(ser, proc, mon):
             raise AssertionError("reboot with sentinel disk did not return to boot")
     finally:
         proc.terminate()

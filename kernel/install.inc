@@ -43,44 +43,125 @@ install_entry:
         jmp .inst_out
 
 .inst_have_targets:
-        call inst_print_targets
-
+        mov dword [inst_choice], 0
+        call inst_print_targets             ; preserve serial enumeration
 .inst_choose:
-        mov esi, msg_inst_prompt
+        call inst_wizard_header
+        mov esi, wizard_select
         call vga_print
-        mov edi, inst_line
-        mov ecx, 32
-        call inst_read_line
-        ; Empty input re-prompts; 'cancel' aborts.
-        cmp byte [inst_line], 0
-        je .inst_choose
-        mov esi, inst_line
-        mov edi, msg_inst_cancel_word
-        call inst_str_ci_eq
-        jnc .inst_cancel
-        ; Parse a decimal slot number (the number shown in brackets) and check
-        ; it names one of the enumerated disks.
-        mov esi, inst_line
-        call inst_parse_dec
-        jc .inst_bad_number
-        call inst_valid_slot
-        jc .inst_bad_number
-
-        ; Show the chosen target and require the typed model to erase it.
+        xor ebx, ebx
+.inst_draw:
+        cmp ebx, [inst_count]
+        jae .inst_nav
+        mov eax, [inst_targets + ebx*4]
+        mov [inst_slot], eax
+        cmp ebx, [inst_choice]
+        jne .inst_normal
+        mov byte [vga_color], 0x70
+        mov al, '>'
+        call vga_putchar
+        jmp .inst_draw_disk
+.inst_normal:
+        mov al, ' '
+        call vga_putchar
+.inst_draw_disk:
         call inst_show_target
+        call vga_reset_color
+        inc ebx
+        jmp .inst_draw
+.inst_nav:
+        mov esi, wizard_nav
+        call vga_print
+.inst_key:
+        call kb_getchar
+        cmp al, 0x1B
+        je .inst_cancel
+        cmp al, 'c'
+        je .inst_cancel
+        cmp al, 'C'
+        je .inst_cancel
+        cmp al, KEY_UP
+        je .inst_up
+        cmp al, KEY_DOWN
+        je .inst_down
+        cmp al, 0x0D
+        je .inst_selected
+        cmp al, 0x0A
+        je .inst_selected
+        jmp .inst_key
+.inst_up:
+        cmp dword [inst_choice], 0
+        je .inst_key
+        dec dword [inst_choice]
+        jmp .inst_choose
+.inst_down:
+        mov eax, [inst_choice]
+        inc eax
+        cmp eax, [inst_count]
+        jae .inst_key
+        mov [inst_choice], eax
+        jmp .inst_choose
+.inst_selected:
+        mov eax, [inst_choice]
+        mov eax, [inst_targets + eax*4]
+        mov [inst_slot], eax
+        mov byte [inst_confirm_choice], 0
         mov esi, msg_inst_confirm_ser
         call serial_print
-        mov esi, msg_inst_confirm
+.inst_confirm_draw:
+        call inst_wizard_header
+        mov esi, wizard_confirm
         call vga_print
-        mov edi, inst_line
-        mov ecx, 48
-        call inst_read_line
-        cmp byte [inst_line], 0
+        call inst_show_target
+        call vga_set_warn
+        mov esi, wizard_warning
+        call vga_print
+        call vga_reset_color
+        cmp byte [inst_confirm_choice], 0
+        jne .inst_erase_highlight
+        mov byte [vga_color], 0x70
+.inst_erase_highlight:
+        mov esi, wizard_back
+        call vga_print
+        call vga_reset_color
+        cmp byte [inst_confirm_choice], 1
+        jne .inst_buttons
+        mov byte [vga_color], 0x70
+.inst_buttons:
+        mov esi, wizard_erase
+        call vga_print
+        call vga_reset_color
+        mov esi, wizard_confirm_nav
+        call vga_print
+.inst_confirm_key:
+        call kb_getchar
+        cmp al, 0x1B
+        je .inst_choose
+        cmp al, 'c'
         je .inst_cancel
-        call inst_check_model
-        jc .inst_cancel
-        call vga_newline
-        call vga_newline
+        cmp al, 'C'
+        je .inst_cancel
+        cmp al, KEY_LEFT
+        je .inst_back_choice
+        cmp al, KEY_RIGHT
+        je .inst_erase_choice
+        cmp al, 0x0D
+        je .inst_confirm_enter
+        cmp al, 0x0A
+        je .inst_confirm_enter
+        jmp .inst_confirm_key
+.inst_back_choice:
+        mov byte [inst_confirm_choice], 0
+        jmp .inst_confirm_draw
+.inst_erase_choice:
+        mov byte [inst_confirm_choice], 1
+        jmp .inst_confirm_draw
+.inst_confirm_enter:
+        cmp byte [inst_confirm_choice], 1
+        jne .inst_choose
+        call inst_wizard_header
+        mov esi, wizard_progress
+        call vga_print
 
         ; ---- The actual install --------------------------------------
         mov esi, msg_inst_start
@@ -96,28 +177,58 @@ install_entry:
         jc .inst_failed
 
         mov esi, msg_inst_ok
-        call vga_print
         call serial_print
-
-        ; Completion screen: remove the media and press Enter to restart.
-        call vga_newline
-        mov esi, msg_inst_complete
+        mov byte [inst_finish_choice], 0
+.inst_finish_draw:
+        call inst_wizard_header
+        call vga_set_success
+        mov esi, msg_inst_ok
         call vga_print
-        call vga_newline
-.inst_wait_enter:
+        call vga_reset_color
+        mov esi, wizard_finish_help
+        call vga_print
+        cmp byte [inst_finish_choice], 0
+        jne .inst_finish_restart
+        mov byte [vga_color], 0x70
+.inst_finish_restart:
+        mov esi, wizard_shutdown
+        call vga_print
+        call vga_reset_color
+        cmp byte [inst_finish_choice], 1
+        jne .inst_finish_buttons
+        mov byte [vga_color], 0x70
+.inst_finish_buttons:
+        mov esi, wizard_restart
+        call vga_print
+        call vga_reset_color
+        mov esi, wizard_finish_nav
+        call vga_print
+.inst_finish_key:
         call kb_getchar
+        cmp al, KEY_LEFT
+        je .inst_finish_left
+        cmp al, KEY_RIGHT
+        je .inst_finish_right
         cmp al, 0x0D
-        je .inst_reboot
+        je .inst_finish_enter
         cmp al, 0x0A
-        jne .inst_wait_enter
+        je .inst_finish_enter
+        jmp .inst_finish_key
+.inst_finish_left:
+        mov byte [inst_finish_choice], 0
+        jmp .inst_finish_draw
+.inst_finish_right:
+        mov byte [inst_finish_choice], 1
+        jmp .inst_finish_draw
+.inst_finish_enter:
+        cmp byte [inst_finish_choice], 1
+        je .inst_reboot
+        call cmd_shutdown
+        jmp .inst_out
 .inst_reboot:
         call cmd_reboot
         jmp .inst_out
 
-.inst_bad_number:
-        mov esi, msg_inst_bad_number
-        call vga_print
-        jmp .inst_choose
 .inst_cancel:
         mov esi, msg_inst_cancel
         call vga_print
@@ -128,6 +239,18 @@ install_entry:
         call vga_print
         call serial_print
 .inst_out:
+        call vga_reset_color
+        popad
+        ret
+
+inst_wizard_header:
+        pushad
+        call vga_clear
+        mov byte [vga_color], 0x1F
+        mov esi, wizard_title
+        call vga_print
+        call vga_reset_color
+        call vga_newline
         popad
         ret
 
@@ -343,6 +466,8 @@ inst_perform:
         mov eax, HBFS_TOTAL_BLOCKS
 .ipf_blocks_ok:
         mov [hbfs_format_blocks], eax
+        mov esi, wizard_format
+        call vga_print
         call hbfs_format
         jc .ipf_format_fail
 
@@ -351,14 +476,20 @@ inst_perform:
         ; sector 0 is what makes the disk bootable, so it is the last thing
         ; written - an interrupted install can never leave a disk that claims
         ; to boot into a filesystem it does not have.
+        mov esi, wizard_boot
+        call vga_print
         call inst_write_boot
         jc .ipf_boot_fail
 
         ; Create directories and install files one by one from the archive.
+        mov esi, wizard_files
+        call vga_print
         call live_populate
         jc .ipf_populate_fail
 
         ; Flush and verify the loader, kernel and filesystem.
+        mov esi, wizard_verify
+        call vga_print
         call hbfs_sync
         call inst_verify
         jc .ipf_verify_fail
@@ -697,9 +828,16 @@ inst_find_archive:
 inst_read_line:
         push esi
         mov esi, edi
+        dec ecx                         ; reserve terminating NUL
         xor edx, edx                    ; length
 .irl_loop:
+        push ecx
+        push edx
+        push esi
         call kb_getchar
+        pop esi
+        pop edx
+        pop ecx
         cmp al, 0x0D
         je .irl_done
         cmp al, 0x0A
@@ -750,11 +888,15 @@ inst_parse_dec:
         cmp dl, '9'
         ja .ipd_done
         inc ecx
+        cmp eax, 3
+        ja .ipd_bad
         imul eax, 10
         lea eax, [eax + edx - '0']
         inc esi
         jmp .ipd_loop
 .ipd_done:
+        test dl, dl
+        jnz .ipd_bad
         test ecx, ecx
         jz .ipd_bad
         clc
@@ -849,3 +991,30 @@ inst_parent_boot: db "/boot", 0
 inst_name_stage1: db "stage1.bin", 0
 inst_name_stage2: db "stage2.bin", 0
 inst_name_kernel: db "kernel.bin", 0
+
+inst_choice: dd 0
+inst_confirm_choice: db 0
+wizard_title: db "                        MELLIVORA OS  |  INSTALLATION                          ",10,0
+wizard_select: db "  Step 1 of 3 - Choose your installation disk",10,10,"  Select the disk you want to use.",10,10,0
+wizard_nav: db 10,10,"  Up/Down: select    Enter: continue    Esc: cancel",10,0
+wizard_confirm: db "  Step 2 of 3 - Review your choice",10,10,0
+wizard_warning: db 10,"  WARNING: All existing data on the selected disk will be erased.",10,"  This cannot be undone.",10,10,0
+wizard_back: db "  [ Go Back ]  ",0
+wizard_erase: db "  [ Erase and Install ]  ",10,0
+wizard_confirm_nav: db 10,"  Left/Right: select    Enter: accept    Esc: go back",10,0
+wizard_progress: db "  Step 3 of 3 - Installing Mellivora OS",10,10,"  Please do not turn off your computer.",10,10,0
+wizard_format: db "  Preparing and formatting destination disk...",10,0
+wizard_boot: db "  Installing boot components...",10,0
+wizard_files: db "  Copying system files...",10,0
+wizard_verify: db "  Verifying installed system...",10,0
+
+inst_finish_choice: db 0
+wizard_finish_help: db 10,"  Mellivora OS is installed and verified.",10,10
+        db "  Recommended: Shut down, remove the installer, then power on.",10
+        db "  Virtual machine: eject or disconnect the ISO in your VM manager.",10
+        db "  Physical PC: remove the installation CD or USB if used.",10,10
+        db "  Restart only after removing the installation media.",10
+        db "  If the installer menu returns, choose Boot from Hard Disk.",10,10,0
+wizard_shutdown: db "  [ Shut Down ]  ",0
+wizard_restart: db "  [ Restart ]  ",10,0
+wizard_finish_nav: db 10,"  Left/Right: select    Enter: accept",10,0
