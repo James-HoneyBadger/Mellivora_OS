@@ -82,7 +82,56 @@ documented as such in `docs/REMOTE_ACCESS.md`.
 
 ## Phase 02 — native protocol client
 
-Status: pending.
+Status: **complete — gate PASS**.
+
+### What was built
+
+- `tools/mvsh_client.py` — a minimal, stdlib-only Python host client for the
+  documented MVSH share protocol: HELLO→CHALLENGE→AUTH→OK handshake
+  (H = BLAKE2b(secret), proof = BLAKE2b(H‖nonce)[:16], session key =
+  BLAKE2b(H‖nonce‖"MVSH-K\\0")[:32], BLAKE2b keyed MAC on every keyed message),
+  then CONSOLE one-shot or interactive line mode.
+- Secrets never on argv: `--secret-file` (must be mode 0600) or `getpass`
+  prompt. Refuses any non-loopback `--host`.
+- `tests/test_mvsh_client.py` — the Phase 02 validation matrix.
+
+### Kernel fix (regression found and repaired)
+
+The remote console truncated captured output at RC_OUT_MAX (1 200 bytes) but
+the status byte stayed RC_ST_OK: `console_capture_done` compared a length that
+can never exceed the cap, so the TRUNC branch was dead. Added `rc_overflow`
+(set by `vga_putchar` when a byte is dropped, reset in `console_take`, read in
+`console_capture_done`) so a truncated answer honestly reports RC_ST_TRUNC.
+
+### Security facts (determined, not assumed)
+
+- The protocol **authenticates** (challenge-response over a stored hash) and
+  **integrity-protects** (keyed BLAKE2b MAC on every post-handshake message),
+  but it does **not encrypt**: the payload is plaintext on the wire. This client
+  is loopback-only because of that.
+- A wrong secret fails the AUTH frame's MAC, so the server drops the connection
+  (documented "MAC mismatch drops the connection"); it does not send DENY.
+- Authority is the `/admin` share flag: a console session runs as SYSTEM, and a
+  non-admin share is refused by name with status 4. The console shares the local
+  shell's state (cwd), one command at a time — the documented §6.1 limits.
+
+### Evidence (disposable guest, loopback hostfwd 14450→guest 4450)
+
+`python3 tests/test_mvsh_client.py` → **7 passed, 0 failed**:
+1. firewall blocks before a rule; 2. correct secret runs a command;
+3. wrong secret refused (MAC drop); 4. non-admin share refused;
+5. long output truncated with status; 6. server survives a malformed frame;
+7. reconnect works.
+
+`make lint`, `make check-boot` both pass after the kernel change.
+
+### Gate result
+
+**PASS.** Host native-protocol client works against the real wire format with
+correct/incorrect credentials, non-admin refusal, truncation, malformed-frame
+recovery, reconnect and firewall behavior all validated on loopback. The
+protocol is explicitly loopback-only (no confidentiality); documented in
+`docs/REMOTE_ACCESS.md`. No host OpenSSH bridge was built (optional; deferred).
 
 ## Phase 03 — SSH feasibility and port
 

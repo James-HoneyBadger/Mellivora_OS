@@ -185,14 +185,23 @@ def main() -> int:
     ap.add_argument("--tcp", metavar="HOST:PORT")
     ap.add_argument("--unix", metavar="PATH")
     ap.add_argument("--run", metavar="IMAGE", help="launch QEMU headless and attach")
+    ap.add_argument("--hostfwd", action="append", default=[],
+                    help="user-net forward HOST:PORT-GUEST:PORT (repeatable)")
     ap.add_argument("--probe", metavar="COMMAND", help="send one command and exit")
+    ap.add_argument("--wait-boot", action="store_true",
+                    help="wait for the SHELL_READY marker before --probe")
     args = ap.parse_args()
 
     if args.run:
         with tempfile.TemporaryDirectory(prefix="mellivora-console-") as tmp:
             sock_path = os.path.join(tmp, "serial.sock")
             mon_path = os.path.join(tmp, "mon.sock")
+            netdev = "user,id=net0"
+            for fwd in args.hostfwd:
+                host, _, guest = fwd.partition(":")
+                netdev += f",hostfwd=tcp:127.0.0.1:{host}-:{guest}"
             qemu = [find_qemu(), *MACHINE_FLAGS,
+                    "-netdev", netdev, "-device", "rtl8139,netdev=net0",
                     "-drive", f"file={args.run},format=raw,if=ide,cache=writethrough",
                     "-boot", "c", "-display", "none", "-no-reboot",
                     "-serial", f"unix:{sock_path},server=on,wait=on",
@@ -223,7 +232,7 @@ def main() -> int:
 
     try:
         if args.probe:
-            return Console(sock).probe(args.probe)
+            return Console(sock).probe(args.probe, wait_boot=args.wait_boot)
         return Console(sock).interactive()
     finally:
         sock.close()
