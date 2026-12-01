@@ -281,6 +281,7 @@ shell_main:
         call shell_repaint_if_stale
         call svc_tick
         call share_server_poll          ; answer a waiting share client
+        call ssh_server_poll            ; answer a waiting SSH client
         ; A remote console answer goes out here, and a queued command runs
         ; here: the shell is the only context that can execute one, and an
         ; empty prompt is the only moment it can be taken from the machine.
@@ -2360,6 +2361,10 @@ shell_dispatch_core:
         call str_starts_with
         jc .cmd_ping
 
+        mov edi, cmd_ssh_str
+        call str_starts_with
+        jc .cmd_ssh
+
         mov edi, cmd_ifconfig_str
         call str_starts_with
         jc .cmd_ifconfig
@@ -2621,6 +2626,7 @@ shell_dispatch_core:
 
 .cmd_cmod:
         call cmod_selftest
+        call cmod_dispatch_report
         ret
 
 .cmd_fpu:
@@ -3594,6 +3600,10 @@ shell_dispatch_core:
 
 .cmd_ping:
         call cmd_ping
+        ret
+
+.cmd_ssh:
+        call cmd_ssh
         ret
 
 .cmd_ifconfig:

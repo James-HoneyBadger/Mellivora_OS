@@ -62,6 +62,7 @@ rc_seq:     dd 0
 rc_len:     dd 0
 rc_capturing: dd 0
 rc_cap_len: dd 0
+rc_overflow: dd 0               ; set when a captured byte had to be dropped
 rc_cap_buf: times RC_OUT_MAX db 0
 rc_cmd:     times RC_CMD_MAX db 0
 rc_out:     times RC_REPLY_MAX db 0
@@ -155,6 +156,7 @@ console_take:
         ; painting them, so what a program the command launches prints is
         ; caught too.
         mov dword [rc_cap_len], 0
+        mov dword [rc_overflow], 0
         mov dword [rc_capturing], 1
         mov dword [rc_state], RC_RUNNING
         stc
@@ -187,9 +189,11 @@ console_capture_done:
         inc esi
         dec ecx
 .ccd_fits:
-        cmp ecx, RC_OUT_MAX
-        jbe .ccd_room
-        mov ecx, RC_OUT_MAX
+        ; The capture buffer saturates at RC_OUT_MAX, so the length alone can
+        ; never say "there was more". vga_putchar sets rc_overflow the first
+        ; time a byte had to be dropped, and that is the truncation signal.
+        cmp dword [rc_overflow], 0
+        je .ccd_room
         mov byte [rc_out], RC_ST_TRUNC
 .ccd_room:
         mov [rc_len], ecx
