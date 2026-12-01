@@ -430,7 +430,7 @@ pushed or published.
 | Firewall | PASS | default-deny; `net fw add tcp 22` required; loopback rules unchanged |
 | Key persistence / revocation | PASS | Sett-backed; add/list/clear persist and survive reboot |
 | Clean shutdown | PASS | `ssh stop` closes listener + all sessions; `ssh status` reports |
-| Existing regressions | PASS | `make lint`, `check-boot`, `check-cmodule`, `check-runtime` ("all runtime cases"), `tests/test_loader.sh`, `tests/test_mvsh_client.py` |
+| Existing regressions | PASS | `make lint`, `check-boot`, `check-cmodule`, `check-runtime` ("all runtime cases"), `check-twovm` (56 steps), `tests/test_loader.sh`, `tests/test_mvsh_client.py` |
 
 ### Security review finding (fixed before gate)
 
@@ -460,6 +460,7 @@ make lint
 make check-boot
 make check-cmodule
 make check-runtime          # QEMU runtime matrix; ~30-40 min with a busy host
+make check-twovm            # two guests on a virtual Ethernet segment (56 steps)
 python3 tests/test_sshd.py  # 10/10, loopback, disposable image
 python3 tests/test_mvsh_client.py
 ./tests/test_loader.sh
