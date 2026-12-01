@@ -2235,13 +2235,23 @@ ssh_do_exec:
         jc .ex_bad
         mov [.ex_reqtype], edx
         mov [.ex_reqlen], ecx
+        ; The want-reply flag follows the request string.
+        mov esi, edx
+        add esi, ecx
+        movzx eax, byte [esi]
+        mov [.ex_wantreply], eax
+        ; Only "exec" is supported. "pty-req", "shell", "env", "signal",
+        ; "window-change", "break", ... are refused with CHANNEL_FAILURE when
+        ; the client asked for a reply. Refusing the PTY is deliberate: there
+        ; is no PTY/session abstraction in Mellivora, and this server will not
+        ; fake one.
         cmp ecx, 4
-        jne .ex_not_exec
+        jne .ex_refuse
         mov esi, edx
         mov edi, ssh_exec_str
         mov ecx, 4
         repe cmpsb
-        jne .ex_not_exec
+        jne .ex_refuse
         ; "exec": skip the want-reply byte, then read the command string.
         mov esi, [.ex_reqtype]
         add esi, [.ex_reqlen]
@@ -2324,9 +2334,20 @@ ssh_do_exec:
         call ssh_send_enc
         jmp .ex_wait
 
-.ex_not_exec:
-        ; Ignore non-exec channel requests ("env", "pty-req", ...). The client
-        ; proceeds to the exec request regardless.
+.ex_refuse:
+        ; Refuse the request: send CHANNEL_FAILURE only when a reply was
+        ; demanded. want_reply=false requests (OpenSSH's env, window-change,
+        ; signal) are dropped and the client proceeds to the next request.
+        cmp dword [.ex_wantreply], 0
+        je .ex_wait
+        mov edi, ssh_hash_buf
+        mov eax, [.ex_channel]
+        call ssh_put_u32
+        mov edi, [.ex_sess]
+        mov al, SSH_MSG_CHANNEL_FAILURE
+        mov esi, ssh_hash_buf
+        mov ecx, 4
+        call ssh_send_enc
         jmp .ex_wait
 
 .ex_close:
@@ -2346,6 +2367,7 @@ ssh_do_exec:
 .ex_channel: dd 0
 .ex_reqtype: dd 0
 .ex_reqlen: dd 0
+.ex_wantreply: dd 0
 .ex_outlen: dd 0
 .ex_status: dd 0
 

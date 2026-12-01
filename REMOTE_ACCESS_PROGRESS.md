@@ -359,7 +359,54 @@ Result: `python3 tests/test_sshd.py` → 9/9 PASS; `make lint`, `check-boot`,
 
 ## Phase 05 — interactive session and hardening
 
-Status: pending.
+### Decision: interactive shell deferred; PTY refused, not faked
+
+Mellivora has no PTY/session abstraction. The only remote command path is the
+share protocol's remote console, and `kernel/remote.inc` documents exactly why
+it is not a session: it runs in the console's own context (moves the local
+shell's cwd, executes as SYSTEM), has no pty, no echo, and no window size. A
+full interactive SSH shell therefore cannot be provided honestly without
+inventing that abstraction, so it is **deferred**, and the server does not fake
+PTY semantics.
+
+What Phase 05 delivers instead is clean, standards-conforming refusal plus the
+hardening evidence:
+
+- `ssh_do_exec` now refuses every channel request except `exec` with
+  `SSH_MSG_CHANNEL_FAILURE` when the client asked for a reply: `pty-req`,
+  `shell`, `env`, `signal`, `window-change`, `break`. An interactive
+  `ssh user@host` now fails immediately with "shell request failed on channel
+  0" instead of hanging; `ssh user@host command` is unchanged.
+- Exec isolation: commands run through the fixed `ssh_exec_build_out` allowlist
+  (`uname`, `ver`, `help`, `echo <text>`); they never enter the local shell,
+  never touch its cwd or identity, and expose nothing SYSTEM-wide. That is
+  strictly more isolated than the share remote console.
+- Default-deny and capability checks: the listener is off until `ssh start`
+  (which refuses without the crypto module); the firewall is default-deny and
+  `net fw add tcp 22` must be issued explicitly; authentication is
+  publickey-only against the Sett-backed authorized-key list.
+
+### Hardening evidence (`tests/test_sshd.py`, now 10 cases)
+
+- default deny, provisioned-key auth, echo, allowlist denial (exit 127),
+  shell/PTY clean refusal, wrong key, wrong pinned host key, two concurrent
+  sessions, malformed handshake (over-long version line) then reconnect.
+- The matrix exposed and fixed both defects recorded under Phase 04:
+  cross-contaminated KEX state (per-session V_C/I_C/I_S) and session-slot
+  exhaustion on peer disconnect (free non-EXEC sessions as soon as the socket
+  leaves `TCP_ESTABLISHED`).
+- Key rotation/revocation: `ssh key clear` immediately revokes; `ssh key add`
+  provisions; both persist via the Sett. The test now clears its key on exit
+  so the reusable image never accumulates a full key list.
+- Local console independence: SSH exec does not touch the console context; the
+  mvsh client matrix (7/7) and loader matrix still pass.
+
+### Gate result
+
+**PASS for the deferral path.** `python3 tests/test_sshd.py` → 10/10 PASS,
+`make lint` and `check-cmodule` PASS, `tests/test_mvsh_client.py` 7/7 PASS.
+Full interactive session/PTY remains deferred pending a real PTY/session
+abstraction; no PTY semantics are faked.
 
 ## Phase 06 — release qualification
 

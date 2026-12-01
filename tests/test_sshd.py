@@ -10,8 +10,9 @@ drives the real host OpenSSH client against 127.0.0.1:
   * a wrong key is refused
   * an unauthorized command is refused with exit 127
   * a wrong pinned host key is refused (host identification)
+  * an interactive shell/PTY request is refused cleanly (no fake PTY)
   * two concurrent sessions both complete
-  * a disconnect does not wedge the server (reconnect works)
+  * malformed input and a disconnect do not wedge the server (reconnect works)
 
 Everything runs on loopback (hostfwd to 127.0.0.1); the disposable image is
 this worktree's mellivora.img, never the live VM's.
@@ -74,7 +75,8 @@ def ssh(port, key_file, command, extra=(), known_hosts=None, timeout=25):
             "-p", str(port),
             "test@127.0.0.1"]
     args.extend(extra)
-    args.append(command)
+    if command is not None:
+        args.append(command)
     return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
 
 
@@ -146,6 +148,13 @@ def main() -> int:
               bad.returncode == 127 and "command not permitted" in bad.stdout,
               f"rc={bad.returncode} out={bad.stdout!r}")
 
+        # Interactive shell and PTY are refused cleanly (no PTY abstraction
+        # exists in Mellivora), instead of hanging or faking a terminal.
+        shell = ssh(host_port, priv, None, extra=("-T",))
+        check("interactive shell request is refused cleanly",
+              shell.returncode != 0 and "shell request failed" in shell.stderr,
+              f"rc={shell.returncode} out={shell.stdout!r} err={shell.stderr!r}")
+
         # A different key is not authorized.
         priv2 = os.path.join(work, "id_other")
         subprocess.run(["ssh-keygen", "-t", "ed25519", "-N", "", "-q",
@@ -181,13 +190,26 @@ def main() -> int:
               results["b"].returncode == 0 and "Mellivora" in results["b"].stdout,
               f"rc={results['b'].returncode} out={results['b'].stdout!r}")
 
+        # A malformed handshake (an over-long version line without a newline)
+        # must not wedge the server.
+        raw = socket.create_connection(("127.0.0.1", host_port), timeout=5)
+        raw.sendall(b"SSH-2.0-" + b"A" * 300)
+        raw.close()
+
         # Reconnect after the burst.
         again = ssh(host_port, priv, "uname")
-        check("server survives disconnects (reconnect works)",
+        check("server survives malformed input and disconnects",
               again.returncode == 0 and "Mellivora" in again.stdout,
               f"rc={again.returncode} out={again.stdout!r}")
 
     finally:
+        # Leave no authorized key behind: this image is reused by later runs,
+        # and `ssh key add` persists to the Sett. Without this the key list
+        # fills up (SSH_AUTH_MAX_KEYS) and every later run fails to provision.
+        try:
+            serial_probe(sock_path, "ssh key clear", wait_boot=False)
+        except Exception:
+            pass
         proc.terminate()
         try:
             proc.wait(timeout=10)
