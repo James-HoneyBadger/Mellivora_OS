@@ -30,6 +30,7 @@ ATA_T_NONE      equ 0
 ATA_T_ATA       equ 1
 ATA_T_ATAPI     equ 2
 ATA_T_UNKNOWN   equ 3
+ATA_T_RAM       equ 4              ; live optical boot: a RAM-backed root volume
 
 ; Device record layout (one per IDE slot)
 ATA_DEV_PRESENT equ 0              ; dd: 1 when the slot answers IDENTIFY
@@ -125,10 +126,80 @@ ata_init:
         jmp .ai_print_loop
 
 .ai_printed:
+        ; A live optical boot has a RAM-backed root, not a disk: it must never
+        ; enumerate or touch the real ATA devices. The boot selection below
+        ; would otherwise fall back to a disk the user is only *looking at*.
+        cmp dword [live_mode], 0
+        je .ai_select
+        call ata_setup_live_device
+        popad
+        ret
+.ai_select:
         call ata_select_boot
         popad
         ret
 .ai_index: dd 0
+
+;-----------------------------------------------------------------------
+; ata_setup_live_device - build and select the RAM-backed root volume
+;
+; Live optical boot: the "disk" is a RAM region the loader reserved and zeroed
+; before the kernel started. The PORT field of the record carries the volume's
+; physical base, which is what the raw read/write paths memcpy to and from.
+; No real ATA device is touched in live mode.
+;-----------------------------------------------------------------------
+ata_setup_live_device:
+        pushad
+        mov edi, ata_dev_table
+        mov dword [edi + ATA_DEV_PRESENT], 1
+        mov dword [edi + ATA_DEV_TYPE], ATA_T_RAM
+        mov eax, [live_root_base]
+        mov [edi + ATA_DEV_PORT], eax
+        mov dword [edi + ATA_DEV_CTL], 0
+        mov eax, [live_root_sects]
+        mov [edi + ATA_DEV_CAP_LO], eax
+        mov dword [edi + ATA_DEV_CAP_HI], 0
+        mov dword [edi + ATA_DEV_SECSIZE], 512
+        mov dword [edi + ATA_DEV_LBA48], 1
+        mov dword [edi + ATA_DEV_DRIVE], 0
+        mov dword [edi + ATA_DEV_LBA], 0
+
+        lea edi, [edi + ATA_DEV_MODEL]
+        mov esi, .model
+        mov ecx, 40
+.als_model:
+        lodsb
+        stosb
+        test al, al
+        jz .als_model_done
+        dec ecx
+        jnz .als_model
+.als_model_done:
+
+        mov dword [ata_dev_count], 1
+        mov dword [ata_cur_dev], 0
+        mov byte [ata_present], 1
+        mov eax, [live_root_sects]
+        mov [ata_total_sectors], eax
+        mov dword [ata_total_sectors + 4], 0
+
+        mov esi, msg_live_root_ser
+        call serial_print
+        mov eax, [live_root_sects]
+        call serial_print_dec
+        mov al, 0x0A
+        call serial_putchar
+
+        mov esi, msg_ata_ok
+        call vga_print
+        mov eax, [live_root_sects]
+        shr eax, 11
+        call vga_print_dec
+        mov esi, msg_mb
+        call vga_print
+        popad
+        ret
+.model: db "Mellivora live RAM", 0
 
 ;-----------------------------------------------------------------------
 ; ata_fill_slot - set the static fields of one device record from its index
@@ -614,6 +685,23 @@ ata_read_sectors_raw:
         mov eax, [esp + 0]             ; caller EDI = destination
         mov [.arl_dst], eax
 
+        ; A live optical boot serves the root from RAM: the port field of the
+        ; record holds the volume's physical base, and a read is one memcpy.
+        cmp dword [edi + ATA_DEV_TYPE], ATA_T_RAM
+        jne .arl_not_ram
+        mov esi, [.arl_lba]
+        shl esi, 9                     ; LBA * 512 bytes
+        add esi, [edi + ATA_DEV_PORT]
+        mov edi, [.arl_dst]
+        mov ecx, [.arl_cnt]
+        shl ecx, 7                     ; sectors * 128 dwords
+        cld
+        rep movsd
+        popad
+        clc
+        ret
+.arl_not_ram:
+
         ; Select drive (LBA mode) and wait for it.
         mov dx, bx
         add dx, ATA_OFF_DRIVE
@@ -730,6 +818,24 @@ ata_write_sectors_raw:
         mov [.awl_cnt], ecx
         mov eax, [esp + 4]             ; caller ESI = source
         mov [.awl_src], eax
+
+        ; RAM-backed root: the port field holds the volume base; a write is
+        ; one memcpy followed by nothing (there is no device cache to flush).
+        cmp dword [edi + ATA_DEV_TYPE], ATA_T_RAM
+        jne .awl_not_ram
+        mov edi, [.awl_lba]
+        shl edi, 9                     ; LBA * 512 bytes
+        mov eax, [.awl_dev]
+        add edi, [eax + ATA_DEV_PORT]  ; + RAM base
+        mov esi, [.awl_src]
+        mov ecx, [.awl_cnt]
+        shl ecx, 7
+        cld
+        rep movsd
+        popad
+        clc
+        ret
+.awl_not_ram:
 
         ; Select drive and wait.
         mov dx, bx

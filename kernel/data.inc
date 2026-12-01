@@ -466,6 +466,13 @@ msg_ata_slots_ser: db "ATA_SLOTS ", 0
 msg_ata_sel_ser:   db "ATA_SELECT dev=", 0
 msg_ata_amb_ser:   db "ATA_AMBIGUOUS", 0x0A, 0
 msg_ata_none_ser:  db "ATA_NONE", 0x0A, 0
+msg_live_root_ser: db "LIVE_ROOT sectors=", 0
+msg_live_small:    db "LIVE: RAM root too small to format", 0x0A, 0
+msg_live_fail:     db "LIVE: root setup failed", 0x0A, 0
+msg_live_crc:      db "LIVE: archive checksum failed", 0x0A, 0
+msg_live_bad:      db "LIVE: archive is corrupt or truncated", 0x0A, 0
+msg_live_ok:       db "LIVE: root populated from archive", 0x0A, 0
+msg_live_boot:     db "LIVE_BOOT", 0x0A, 0
 msg_shutdown_bar: db "===========================================================", 0x0A, 0
 msg_shutdown:   db "  Shutting down Mellivora OS...", 0x0A, 0
 msg_halt:       db "  System halted. You may power off now.", 0x0A, 0
@@ -886,6 +893,16 @@ ata_dev_count:  resd 1         ; number of ATA disks enumerated
 ata_cur_dev:    resd 1         ; selected device index (0..3) or -1 when none
 ata_scratch_buf: resb 512      ; one-sector scratch for boot-device probing
 ata_dev_table:  resb ATA_DEV_SLOTS * ATA_DEV_RECSIZE
+
+; Live optical boot: a RAM-backed root volume and the file archive it is
+; populated from. Zero when the machine booted from its own disk.
+live_mode:       resd 1
+live_arc_base:   resd 1         ; physical address of the archive
+live_arc_size:   resd 1         ; archive size in bytes
+live_root_base:  resd 1         ; physical address of the RAM root volume
+live_root_sects: resd 1         ; RAM root size in 512-byte sectors
+hbfs_format_blocks: resd 1      ; total data blocks the formatter writes
+                                ; (HBFS_TOTAL_BLOCKS for a disk; smaller for RAM)
 
 hbfs_super_buf:  resb 512       ; Superblock buffer
 hbfs_dir_buf:    resb HBFS_ROOT_DIR_SIZE  ; Directory buffer (64KB)

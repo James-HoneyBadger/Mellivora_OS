@@ -146,6 +146,11 @@ VMA_COFF            equ 36
 BOOTINFO_DRIVE      equ 0x500
 BOOTINFO_MMAP_CNT   equ 0x504
 BOOTINFO_MMAP_PTR   equ 0x508
+BOOTINFO_LIVE       equ 0x50C       ; 1 = booted from live optical media
+BOOTINFO_ARC_BASE   equ 0x510       ; physical address of the live file archive
+BOOTINFO_ARC_SIZE   equ 0x514       ; archive size in bytes
+BOOTINFO_ROOT_BASE  equ 0x518       ; physical address of the RAM root volume
+BOOTINFO_ROOT_SECS  equ 0x51C       ; RAM root size in 512-byte sectors
 
 ; VGA text mode
 VGA_BASE            equ 0xB8000
@@ -844,6 +849,24 @@ kernel_entry:
         call cpu_require_pentium4
         call cpu_report_boot
 
+        ; Live optical boot: the loader left a flag and the addresses of the
+        ; RAM root volume and the file archive at the fixed boot-info block.
+        ; Copy them before anything allocates, and say so on COM1.
+        cmp dword [BOOTINFO_LIVE], 1
+        jne .not_live_boot
+        mov dword [live_mode], 1
+        mov eax, [BOOTINFO_ARC_BASE]
+        mov [live_arc_base], eax
+        mov eax, [BOOTINFO_ARC_SIZE]
+        mov [live_arc_size], eax
+        mov eax, [BOOTINFO_ROOT_BASE]
+        mov [live_root_base], eax
+        mov eax, [BOOTINFO_ROOT_SECS]
+        mov [live_root_sects], eax
+        mov esi, msg_live_boot
+        call serial_print
+.not_live_boot:
+
         LOGBOOT LOG_INFO, log_cpu
         call tss_init
         call sched_init
@@ -891,10 +914,19 @@ kernel_entry:
         ; Initialize filesystem (and the block cache in front of it)
         call blk_cache_init
         call pc_init
+        ; A live boot has no disk to inventory: the RAM root is formatted and
+        ; populated here, and hbfs_init below mounts it through the RAM backend.
+        cmp dword [live_mode], 0
+        je .not_live_fs
+        call live_boot_init
+        LOGBOOT LOG_INFO, log_live
+        jmp .fs_ready
+.not_live_fs:
         ; What is on the disk, before the filesystem is asked: the partition
         ; table is the authority on which volume the superblock should be in.
         call vol_probe
         LOGBOOT LOG_INFO, log_volumes
+.fs_ready:
         call hbfs_init
         LOGBOOT LOG_INFO, log_fs
         call vfs_init
@@ -1077,6 +1109,7 @@ kernel_entry:
 %include "kernel/utf8.inc"
 %include "kernel/hbx.inc"
 %include "kernel/lib.inc"
+%include "kernel/live.inc"
 %include "kernel/tls.inc"
 %include "kernel/pe.inc"
 %include "kernel/sett.inc"

@@ -1,6 +1,8 @@
 # Mellivora Live & Install
 
-Status: development candidate; no live ISO exists yet.
+Status: development candidate. A live optical ISO exists and boots the real
+kernel from CD with no hard disk (Phase 02); native installation (Phase 03)
+is not yet implemented.
 
 ## Preserved proof of concept
 Baseline 5684f75, feature/installer-qualification, contains the image
@@ -26,6 +28,9 @@ Keep old artifacts and test log in that worktree.
 - kernel/vfs.inc: HBFS, proc/dev/tmp routing; tmp is not a ready-made root.
 - populate.py and tools/fsck_hbfs.py: host format oracle and offline validation,
   not the native installer. Use manifest and file-level archive, not disk image.
+- install/boot/liveboot.asm, kernel/live.inc, tools/build_live_archive.py,
+  install/tools/build_live_iso.sh, tests/test_live.py: the Phase 02 live
+  optical boot (file-level MVAR archive, RAM-backed root, end-to-end gate).
 - Historical 02c18c1 and 6881919 document installer evolution; a8e45c5 is
   original Experimental ISO. 42fe95a records second-volume design lessons.
 
@@ -42,8 +47,15 @@ See docs/ai-prompts/live-install/00-KICKOFF.md through 04-restart-and-release.md
 Phase 01: bounded i8042 drain in kernel entry (done), multi-device ATA
 enumeration and boot-device selection (done, tests/test_multidev.py), and
 multi-device qualification (done: sentinel untouched, secondary-master boot,
-UTM CD-on-primary topology, ambiguous-selection refusal). Live boot and native
-installation remain unclaimed until observed.
+UTM CD-on-primary topology, ambiguous-selection refusal).
+Phase 02: genuine live optical boot (done, tests/test_live.py). The disc is a
+file-level archive, not a disk image: install/boot/liveboot.asm loads
+/KERNEL.BIN and /LIVE.ARC from the ISO, reserves a RAM root, and enters
+protected mode; the kernel formats the RAM root and populates it file by file
+(kernel/live.inc, RAM backend in kernel/ata.inc). The live environment provides
+the shell, file management, and the archive's user-mode programs with writable
+temporary storage; attached disks are never written. Native installation
+remains unclaimed until observed.
 
 ## Browser edition
 

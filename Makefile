@@ -125,10 +125,20 @@ ISO_DOCS = docs/INSTALL.md docs/USER_GUIDE.md docs/PROGRAMMING_GUIDE.md \
            docs/TECHNICAL_REFERENCE.md docs/TUTORIAL.md docs/API_REFERENCE.md \
            docs/NETWORKING_GUIDE.md install/docs/ISO_README.txt
 
+# Live optical disc (Phase 02). A file-level archive of the OS - not a disk
+# image - is loaded into RAM by the bootloader and the kernel formats the RAM
+# root and populates it file by file. See docs/LIVE_INSTALL_DESIGN.md.
+LIVE_ISO = mellivora-live.iso
+LIVE_ARC = live.arc
+LIVE_ARC_BUILDER = tools/build_live_archive.py
+LIVE_ISO_BUILDER = install/tools/build_live_iso.sh
+LIVE_DEPS = $(KERNEL_BIN) $(LIVE_ARC_BUILDER) $(LIVE_ISO_BUILDER) \
+            install/boot/stage1.asm install/boot/liveboot.asm $(PROG_BINS)
+
 # Populate script
 POPULATE = python3 populate.py
 
-.PHONY: check-fuzz check-usb all clean run run-32 run-iso run-serial debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-multidev check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
+.PHONY: check-fuzz check-usb all clean run run-32 run-iso run-serial debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop sanitize iso iso-check iso-lite iso-verify test-iso live live-iso check-live sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-multidev check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
 
 all: $(IMAGE)
 
@@ -668,6 +678,33 @@ iso: $(ISO_DISK_IMAGE) $(ISO_TOOLS) $(ISO_DOCS) README.md LICENSE CHANGELOG.md
 	@install/tools/build_iso.sh --image $(ISO_DISK_IMAGE) --out $(ISO_FILE)
 	@echo "=== Installer ISO ready: $(ISO_FILE) ==="
 
+# Build the live optical disc (Phase 02). The archive is a file-level manifest
+# of the OS, assembled from the freshly built programs; the ISO then boots the
+# real kernel from the CD with no hard disk. Not an image copy: the kernel
+# formats a RAM root and populates it file by file.
+$(LIVE_ARC): $(LIVE_ARC_BUILDER) $(PROG_BINS) $(LIB_BINS)
+	@echo "=== Building the live file archive ==="
+	@$(PYTHON) $(LIVE_ARC_BUILDER) $(LIVE_ARC) $(PROG_DIR)
+
+live: $(LIVE_DEPS)
+	@$(PYTHON) $(LIVE_ARC_BUILDER) $(LIVE_ARC) $(PROG_DIR)
+	@install/tools/build_live_iso.sh --kernel $(KERNEL_BIN) --archive $(LIVE_ARC) --out $(LIVE_ISO)
+	@echo "=== Live ISO ready: $(LIVE_ISO) ==="
+
+live-iso: live
+
+# Live boot gate (Phase 02): boots the CD with no disk and proves a working
+# read-write RAM filesystem, a user-mode program, volatility across the shell's
+# own reboot, and that an attached sentinel disk is left byte-for-byte
+# unchanged.
+check-live: live
+	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
+	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
+		echo "  SKIP  live boot: no QEMU found"; \
+	else \
+		LIVE_ALLOW_SKIP=1 python3 tests/test_live.py --iso $(LIVE_ISO); \
+	fi
+
 # Same disc with a 64 MB payload: quicker to download, installs a smaller disk
 iso-lite:
 	@$(MAKE) --no-print-directory iso \
@@ -857,7 +894,7 @@ check-faults: $(POPULATE_STAMP)
 	echo "  PASS  all fault-injection runs"
 
 # Run regression tests (requires full build)
-check: full check-parity check-cmodule check-samples check-boot check-runtime check-multidev check-twovm check-loader check-crypt check-perf check-heap check-desktop check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
+check: full check-parity check-cmodule check-samples check-boot check-runtime check-multidev check-live check-twovm check-loader check-crypt check-perf check-heap check-desktop check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
 	@bash tests/test_build.sh
 	@python3 tests/test_hbfs.py
 
