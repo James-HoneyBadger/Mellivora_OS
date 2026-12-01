@@ -410,4 +410,69 @@ abstraction; no PTY semantics are faked.
 
 ## Phase 06 — release qualification
 
-Status: pending.
+### Qualification matrix
+
+Reviewed against the tree's own conventions and the security model. Everything
+below is loopback-only; no listener is on by default, and nothing was merged,
+pushed or published.
+
+| Area | Verdict | Evidence |
+|---|---|---|
+| Serial console (COM1) | PASS | `make check-boot` drives the shell over COM1; boot markers + all selftests reach the serial log |
+| Native host client (MVSH) | PASS | `tests/test_mvsh_client.py` 7/7 (secret auth, run, refuse, truncate, malformed frame, reconnect) |
+| SSH-2 handshake / KEX | PASS | `tests/test_sshd.py`: curve25519-sha256 + ssh-ed25519 + chacha20-poly1305@openssh.com against host OpenSSH 10.5p1 |
+| Host verification | PASS | wrong pinned host key is refused (strict host checking case) |
+| Public-key auth | PASS | default-deny, provisioned key accepted, different key refused |
+| Authorization | PASS | allowlist only; `cat /etc/passwd` → exit 127 "command not permitted" |
+| Exec | PASS | `uname`, `ver`, `help`, `echo`; long echo capped at 256 bytes, 2000-char command → 127 |
+| Interactive isolation | NOT APPLICABLE | no PTY/session abstraction; shell/pty-req refused cleanly, not faked |
+| Limits / parser | PASS | bounded rx/string parsing, over-long version line, malformed string lengths refused (see below) |
+| Firewall | PASS | default-deny; `net fw add tcp 22` required; loopback rules unchanged |
+| Key persistence / revocation | PASS | Sett-backed; add/list/clear persist and survive reboot |
+| Clean shutdown | PASS | `ssh stop` closes listener + all sessions; `ssh status` reports |
+| Existing regressions | PASS | `make lint`, `check-boot`, `check-cmodule`, `check-runtime` ("all runtime cases"), `tests/test_loader.sh`, `tests/test_mvsh_client.py` |
+
+### Security review finding (fixed before gate)
+
+A connected client controls every length field in its `USERAUTH_REQUEST`, so a
+string length larger than the bytes actually present let `ssh_auth_str` walk
+past the packet payload and the signed-data builder then copy that over-long
+"string" into `ssh_hash_buf`, overflowing it in kernel BSS. Fixed in
+`9994137`:
+
+- `ssh_auth_str` refuses any string that does not lie entirely inside
+  `ssh_tx_buf + ssh_payload_len`.
+- `ssh_do_auth` rejects malformed `pk_blob` (<51) and `sig_blob` (<83).
+- `ssh_exec_build_out` caps the echo copy at `SSH_EXEC_OUT_MAX-1`.
+
+### Resource impact
+
+- kernel.bin: 3 102 768 bytes (limit 4 194 304) — SSH server, per-session
+  KEX/crypto state and the Sett key list included.
+- C module: 126 480 of 131 072 bytes in its 128 KB slot (unchanged by the
+  SSH work; the two new dispatches reuse libsodium objects already linked).
+- Session table: `SSH_MAX_SESS=4` × 7 020-byte record = 28 080 bytes BSS.
+
+### Reproducible tests
+
+```
+make lint
+make check-boot
+make check-cmodule
+make check-runtime          # QEMU runtime matrix; ~30-40 min with a busy host
+python3 tests/test_sshd.py  # 10/10, loopback, disposable image
+python3 tests/test_mvsh_client.py
+./tests/test_loader.sh
+```
+
+Secure local startup, client setup, supported features, limitations, rollback
+and key rotation are documented in `docs/REMOTE_ACCESS.md` §4.
+
+### Gate result
+
+**PASS.** All qualification checks green on the isolated branch
+`dev/remote-access-ssh`. Release candidate is the current branch head
+(`9994137`); it is not merged into main, not pushed, and no release is
+published, per the directive.
+
+

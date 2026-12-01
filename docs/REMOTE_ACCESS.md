@@ -42,9 +42,85 @@ Four distinct access paths, named precisely so "serial", "native protocol",
   native-protocol client or the serial console. Explicitly a *bridge*: the SSH
   terminates on the host, not in the guest. Never claim this is guest-native.
 
-## 4. Guest-native SSH (target, phases 03–05)
+## 4. Guest-native SSH (implemented, phases 03–05)
 
-- An SSH-2 server running **inside** Mellivora, evaluated for feasibility
-  against the actual C runtime, process model, entropy and filesystem. Not
-  started until the Phase 03 go/no-go gate passes; listener default-off,
-  loopback-only, public-key-only initial scope.
+An SSH-2 server running **inside** Mellivora (`kernel/sshd.inc`), distinct from
+the host bridge: the SSH transport terminates in the guest, on the guest's own
+TCP stack. This is not a tunnel, not a bridge, and not a POSIX login.
+
+- **Algorithms:** KEX `curve25519-sha256` (RFC 8731), host key `ssh-ed25519`
+  (RFC 8709, derived from a persisted Sett seed), cipher
+  `chacha20-poly1305@openssh.com`. No RSA, no NIST P-curves, no AES-CBC, no
+  SHA-1, no password auth.
+- **Transport:** native TCP on guest port 22, implemented as a polled
+  single-pass server like the share server, with per-session key material and
+  KEX state. No strict-KEX extension offered.
+- **Authentication:** public-key only (`ssh-ed25519`). Authorized keys are
+  32-byte Ed25519 public keys stored in the Sett value
+  `\Registry\Machine\System\Ssh\AuthorizedKeys`, provisioned and revoked from
+  the console. Default-deny: with no keys, every login is refused.
+- **Authorization:** an authenticated key may run a fixed command allowlist —
+  `uname`, `ver`, `help`, `echo <text>`. Anything else returns
+  "command not permitted" with exit 127. The command never enters the local
+  shell and does not share its cwd or identity; this is strictly more isolated
+  than the MVSH console (which runs as SYSTEM).
+- **Interactive shell/PTY:** **not supported.** Mellivora has no PTY/session
+  abstraction, so the server refuses `pty-req`/`shell`/`env`/`signal` with
+  `SSH_MSG_CHANNEL_FAILURE` instead of faking a terminal. An interactive
+  `ssh user@host` fails cleanly; `ssh user@host command` is the supported form.
+- **Listener:** default-off. It starts only with `ssh start`, refuses to start
+  without the crypto module, and stops with `ssh stop` (closing the listener
+  and every active session). The firewall is default-deny: opening the port is
+  a separate, explicit `net fw add tcp 22`.
+- **Scope:** non-interactive exec on loopback is the validated use.
+  Forwarding, agent forwarding, SFTP/SCP and password authentication are out
+  of scope unless separately approved.
+
+### Console commands
+
+```
+ssh start            # enable the listener (requires the crypto module)
+ssh stop             # disable it and drop every session
+ssh status           # running / off
+ssh key add <64hex>  # authorize one Ed25519 public key (persisted)
+ssh key list         # show the count and each key as 64 hex digits
+ssh key clear        # revoke every key (back to default deny)
+```
+
+### Host setup (loopback only)
+
+The guest is reached through QEMU user-mode port forwarding, so the service is
+never exposed beyond the host's loopback:
+
+```
+qemu-system-x86_64 ... \
+  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:2222-:22 \
+  -device rtl8139,netdev=net0 ...
+```
+
+Then on the console: `ssh start`, `net fw add tcp 22`, `ssh key add <keyhex>`.
+On the host:
+
+```
+ssh-keygen -t ed25519 -f ~/.ssh/mellivora_test
+# add ~/.ssh/mellivora_test.pub's last 32 raw bytes as 64 hex digits
+ssh -i ~/.ssh/mellivora_test -p 2222 test@127.0.0.1 uname
+```
+
+The username is not checked; possession of an authorized key is the identity.
+
+### Key rotation and rollback
+
+- **Rotate:** `ssh key add <newhex>` to add a key, then `ssh key clear` and
+  re-add only the keys still trusted — or leave several keys authorized and
+  prune the list with `clear` + `add` as a unit.
+- **Revoke everything:** `ssh key clear` (immediate, persisted).
+- **Rollback:** revert the kernel commit (or `git checkout` the previous
+  `kernel/sshd.inc` build) and rebuild; the Sett key list and the persisted
+  host-key seed survive a kernel rollback. To also forget keys and the host-key
+  seed, delete the Sett values under `\Registry\Machine\System\Ssh`.
+- **Never** enable the listener by default or forward it beyond 127.0.0.1.
+
+Validation: `python3 tests/test_sshd.py` (10 cases, loopback, disposable
+image) and `tests/test_mvsh_client.py` (7/7) cover the paths above; see
+`REMOTE_ACCESS_PROGRESS.md` for the full evidence and remaining limitations.
