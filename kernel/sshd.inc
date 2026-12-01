@@ -2296,10 +2296,14 @@ ssh_do_exec:
         mov ecx, 4
         call ssh_send_enc
 
-        ; CHANNEL_DATA: recipient + string(output).
+        ; Output: stdout for an allowed command, stderr for the denial so the
+        ; client's stdout/stderr and the exit status stay truthful.
         mov edi, ssh_hash_buf
         mov eax, [.ex_channel]
         call ssh_put_u32
+        cmp dword [.ex_status], 0
+        jne .ex_out_stderr
+        ; CHANNEL_DATA: recipient + string(output).
         mov eax, [.ex_outlen]
         call ssh_put_u32
         mov esi, ssh_exec_out
@@ -2311,6 +2315,23 @@ ssh_do_exec:
         mov al, SSH_MSG_CHANNEL_DATA
         mov esi, ssh_hash_buf
         call ssh_send_enc
+        jmp .ex_out_done
+.ex_out_stderr:
+        ; CHANNEL_EXTENDED_DATA: recipient + type(1=stderr) + string(output).
+        mov eax, 1
+        call ssh_put_u32
+        mov eax, [.ex_outlen]
+        call ssh_put_u32
+        mov esi, ssh_exec_out
+        mov ecx, [.ex_outlen]
+        call ssh_put_bytes
+        mov ecx, [.ex_outlen]
+        add ecx, 12
+        mov edi, [.ex_sess]
+        mov al, SSH_MSG_CHANNEL_EXTENDED_DATA
+        mov esi, ssh_hash_buf
+        call ssh_send_enc
+.ex_out_done:
 
         ; CHANNEL_EOF.
         mov edi, ssh_hash_buf

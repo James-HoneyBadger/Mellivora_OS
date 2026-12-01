@@ -8,11 +8,11 @@ drives the real host OpenSSH client against 127.0.0.1:
   * default deny: with no authorized key, login is refused
   * a provisioned key authenticates and runs the exec allowlist
   * a wrong key is refused
-  * an unauthorized command is refused with exit 127
+  * an unauthorized command is refused with exit 127 on stderr
   * a wrong pinned host key is refused (host identification)
   * an interactive shell/PTY request is refused cleanly (no fake PTY)
   * two concurrent sessions both complete
-  * malformed input and a disconnect do not wedge the server (reconnect works)
+  * malformed input, slot exhaustion and disconnects do not wedge the server
 
 Everything runs on loopback (hostfwd to 127.0.0.1); the disposable image is
 this worktree's mellivora.img, never the live VM's.
@@ -142,11 +142,14 @@ def main() -> int:
               echo.returncode == 0 and "hello ssh" in echo.stdout,
               f"rc={echo.returncode} out={echo.stdout!r}")
 
-        # Unauthorized command: allowlist only.
+        # Unauthorized command: allowlist only; the denial is truthful — it
+        # lands on stderr with exit 127, not on stdout.
         bad = ssh(host_port, priv, "cat /etc/passwd")
-        check("unauthorized command is refused with exit 127",
-              bad.returncode == 127 and "command not permitted" in bad.stdout,
-              f"rc={bad.returncode} out={bad.stdout!r}")
+        check("unauthorized command is refused with exit 127 on stderr",
+              bad.returncode == 127
+              and "command not permitted" in bad.stderr
+              and "command not permitted" not in bad.stdout,
+              f"rc={bad.returncode} out={bad.stdout!r} err={bad.stderr!r}")
 
         # Interactive shell and PTY are refused cleanly (no PTY abstraction
         # exists in Mellivora), instead of hanging or faking a terminal.
@@ -196,9 +199,27 @@ def main() -> int:
         raw.sendall(b"SSH-2.0-" + b"A" * 300)
         raw.close()
 
+        # Resource exhaustion: hold every session slot (SSH_MAX_SESS = 4) with
+        # a half-finished handshake, confirm a new connection is refused rather
+        # than wedging the server, then release the slots and confirm it
+        # recovers.
+        holders = []
+        for _ in range(4):
+            h = socket.create_connection(("127.0.0.1", host_port), timeout=5)
+            h.sendall(b"SSH-2.0-hold-slot\r\n")
+            holders.append(h)
+        time.sleep(0.6)
+        full = ssh(host_port, priv, "uname")
+        check("server refuses a connection when all session slots are held",
+              full.returncode != 0 and "Mellivora" not in full.stdout,
+              f"rc={full.returncode} out={full.stdout!r} err={full.stderr!r}")
+        for h in holders:
+            h.close()
+        time.sleep(1.0)
+
         # Reconnect after the burst.
         again = ssh(host_port, priv, "uname")
-        check("server survives malformed input and disconnects",
+        check("server recovers after held slots are released",
               again.returncode == 0 and "Mellivora" in again.stdout,
               f"rc={again.returncode} out={again.stdout!r}")
 

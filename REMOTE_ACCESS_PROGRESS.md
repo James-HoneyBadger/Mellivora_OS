@@ -307,9 +307,20 @@ machine VERSION → KEXINIT → ECDH → NEWKEYS → SERVICE → AUTH → EXEC.
   data and answers the `has_signature=false` probe with `SSH_MSG_USERAUTH_PK_OK`.
 - Exec opens one "session" channel and serves a small, documented allowlist:
   `uname`, `ver`, `help`, `echo <text>`; anything else returns
-  "command not permitted" with exit 127.
+  "command not permitted" with exit 127. Output goes to stdout
+  (`SSH_MSG_CHANNEL_DATA`) for an allowed command and to stderr
+  (`SSH_MSG_CHANNEL_EXTENDED_DATA`, type 1) for the denial, so the client's
+  stdout/stderr and the exit status stay truthful.
+- Replay and tampering are rejected by construction: the Poly1305 tag is keyed
+  by the per-packet sequence number, so a replayed or altered packet fails the
+  MAC and the session is dropped.
+- The listener is a polled kernel listener driven from the shell idle loop,
+  exactly like the share server (`kernel/share.inc`) — not an SCM task. The
+  firewall stays default-deny: opening the port is a separate
+  `net fw add tcp 22`.
 - `ssh start|stop|status` gates the listener; `ssh start` refuses when the
-  crypto module is absent.
+  crypto module is absent. Sessions, packet sizes and handshake steps are all
+  bounded (`SSH_MAX_SESS`, `SSH_RX_BUF`, `SSH_MAX_PACKET`, `SSH_DEADLINE`).
 
 ### Authorized-key provisioning (Sett)
 
