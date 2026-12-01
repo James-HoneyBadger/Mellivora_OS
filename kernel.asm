@@ -825,6 +825,7 @@ kernel_entry:
         call ipc_init
         call paging_init
         call vm_init
+        call rng_init
         LOGBOOT LOG_INFO, log_vm
 
         ; The bus has to be enumerated before the second phase can know what is
@@ -961,6 +962,9 @@ kernel_entry:
         ; session 0 exists before anything logs on, and the service manager
         ; starts the boot and system services before the shell is a prompt.
         call sett_boot_load
+        ; Fold the persisted RNG seed in (and store a fresh one) before any
+        ; service or listener can draw on the generator.
+        call rng_load_seed
         ; The interfaces this machine serves, and their bindings under
         ; \RpcControl. Registered after the Sett is loaded, because a binding
         ; is a Sett value and has to be written into the machine hive.
@@ -1050,6 +1054,7 @@ kernel_entry:
 %include "kernel/pe.inc"
 %include "kernel/sett.inc"
 %include "kernel/settx.inc"
+%include "kernel/rng.inc"
 %include "kernel/service.inc"
 %include "kernel/session.inc"
 %include "kernel/tasks.inc"

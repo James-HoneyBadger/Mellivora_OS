@@ -166,6 +166,48 @@ Full review: [docs/ssh-feasibility.md](docs/ssh-feasibility.md).
 blockers are recorded. No listener was exposed; no crypto invented. Phase 04 is
 not started while the entropy blocker stands.
 
+## Phase 03b — kernel CSPRNG (unblocks Phase 04)
+
+Status: **complete — entropy blocker removed**.
+
+Implemented `kernel/rng.inc`: a BLAKE2b hash chain `key_{i+1} = BLAKE2b(key_i ||
+counter_i)`, seeded at boot from RTC + PIT counter + uptime + the ASLR avalanche
+(`rng_init`), re-mixed with fresh timing entropy before every block
+(`rng_mix_time`), and folded against a persisted 32-byte Sett seed
+(`rng_load_seed`, value `RngSeed` under `\Registry\Machine\System`, written back
+and saved on every boot). Wired into:
+
+- `kernel.asm` — `rng_init` after `vm_init`, `rng_load_seed` after
+  `sett_boot_load`, `%include "kernel/rng.inc"`.
+- `kernel/vfs.inc` — `/dev/random` and `/dev/urandom` now answer from
+  `rng_bytes` (the old constant-seeded xorshift is removed).
+- `kernel/share.inc` — `share_random` (nonces for the MVSH proof) now draws
+  from `rng_mix_time` + `rng_bytes`.
+
+`programs/rngtest.asm` reads 16 bytes from `/dev/random` and prints them as
+hex; two consecutive boots returned `B6094C501E136F68C98016546B7ECBC2` and
+`DAC228A2279F2A5183BF266B8721858F`, proving the chain is seeded per-boot and
+does not restart from a constant.
+
+### Bug found and fixed during bring-up
+
+`rng_bytes` subtracted `ecx` from the remaining byte count *after* `rep movsb`,
+but `rep movsb` consumes `ecx` (leaves it zero). The loop therefore never made
+progress: the destination pointer advanced one block per iteration without ever
+stopping, walked over the generator's own state and the adjacent code, and
+faulted. Fixed by stashing the copy count in `edx` before `rep movsb` and
+subtracting that. (`programs/rngtest.asm` also had a 32-bit `rol ebp,4`
+nibble-extraction bug that printed every byte as `00`; rewritten to shift/mask
+per nibble.)
+
+### Gate result
+
+**PASS.** `/dev/random` returns non-zero, per-boot-fresh bytes;
+`make check-boot` passes all self-tests; `tests/test_mvsh_client.py` still
+passes 7/7 (the share nonce path uses the new generator). The two remaining
+Phase 04 blockers are ed25519 host-key generation/persistence and
+authorized-keys provisioning.
+
 ## Phase 04 — native sshd exec
 
 Status: pending.
