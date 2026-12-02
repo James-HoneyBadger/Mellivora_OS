@@ -522,3 +522,25 @@ qemu-system-i386 -m 128 \
   -drive file=mellivora.img,format=raw,if=ide -boot c \
   -serial stdio
 ```
+
+
+## Finishing a Live ISO installation
+
+After verification, select **Shut Down** (the default). Once the machine
+has stopped, disconnect the installation media and start the installed disk.
+Use **Restart** only if you have already removed the media.
+
+- UTM: stop the VM, open its settings and locate the removable CD/DVD
+  drive containing the ISO. Clear/eject the image, leaving the virtual hard
+  disk attached. Save the settings and start the VM.
+- QEMU: eject the optical image through the monitor if available, or
+  shut down and relaunch with the same virtual disk and without the ISO.
+- Other VM managers: disconnect the virtual optical drive or its ISO
+  in the VM's removable-media settings; do not remove the installed disk.
+- Physical BIOS-compatible PC: remove the installation disc (or applicable
+  boot media) before powering on again.
+
+If the optical boot menu reappears, choose **Boot from Hard Disk**.
+VM controls vary by version; the UTM workflow requires manual qualification.
+On hardware without supported ACPI power-off, follow the on-screen halt
+instructions and turn off the machine manually.

@@ -15,7 +15,11 @@ kernel.elf
 
 # ISO / packaging artifacts
 *.iso
+*.arc
 .build/
+
+# macOS Finder metadata
+.DS_Store
 
 # C build output (the kernel module blob is generated, not checked in)
 c/build/

@@ -196,43 +196,19 @@ share_mac:
 .sm_key: dd 0
 
 ;=======================================================================
-; share_random - fill a buffer from the generator /dev/random uses
+; share_random - fill a buffer from the cryptographic generator
 ;   In : EDI = buffer, ECX = bytes
 ;
-; A nonce only has to be one the peer has not seen before - freshness is what
-; stops a replay - and the proof's strength comes from the secret, so a cheap
-; generator is the right tool.
+; A nonce only has to be one the peer has not seen before, but the proof's
+; strength is only as good as the generator, so this draws from the BLAKE2b
+; chain in rng.inc rather than from a cheap LFSR.
 ;=======================================================================
 share_random:
         pushad
-        mov [.sr_buf], edi
-        mov [.sr_len], ecx
-        mov eax, [tick_count]
-        xor [dev_rng_state], eax
-        mov edi, [.sr_buf]
-        mov ecx, [.sr_len]
-.sr_loop:
-        test ecx, ecx
-        jz .sr_done
-        mov eax, [dev_rng_state]
-        mov ebx, eax
-        shl ebx, 13
-        xor eax, ebx
-        mov ebx, eax
-        shr ebx, 17
-        xor eax, ebx
-        mov ebx, eax
-        shl ebx, 5
-        xor eax, ebx
-        mov [dev_rng_state], eax
-        stosb
-        dec ecx
-        jmp .sr_loop
-.sr_done:
+        call rng_mix_time
+        call rng_bytes
         popad
         ret
-.sr_buf: dd 0
-.sr_len: dd 0
 
 ;=======================================================================
 ; share_enter - enter a directory quietly, remembering where we were

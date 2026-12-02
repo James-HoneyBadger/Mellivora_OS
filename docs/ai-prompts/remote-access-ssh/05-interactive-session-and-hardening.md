@@ -1,0 +1,5 @@
+# Mellivora — interactive session and hardening
+
+If validated exec works and isolation permits, introduce interactive SSH sessions with bounded input/output, terminal negotiation, resize and cancellation as supported by Mellivora. Separate session cwd and identity from local console; avoid exposing SYSTEM or allowing a remote user to corrupt local session state. If no safe PTY/session abstraction exists, document and defer full interactive shell; do not fake PTY semantics. Enforce capability checks and default-deny firewall. Validate local console independence, concurrent sessions, disconnect cleanup, limits, malformed input, key rotation/revocation, startup/shutdown and audit privacy. Run host sanitizers/fuzzing where appropriate and guest regression tests including existing two-VM networking tests. Test standard OpenSSH clients on macOS, Ubuntu and Slackware when available, using pinned/verified host keys. Keep SSH forwarding, agent forwarding, SFTP/SCP and password authentication out of initial scope unless separately approved and justified.
+
+Update REMOTE_ACCESS_PROGRESS.md with evidence and gate result before advancing.

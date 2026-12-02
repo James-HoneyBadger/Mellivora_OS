@@ -58,6 +58,10 @@ KERNEL_ELF = kernel.elf
 BOOT_SRC = boot.asm
 STAGE2_SRC = stage2.asm
 KERNEL_SRC = kernel.asm
+# Extra NASM defines for the kernel. They are appended to both assembly passes
+# (the measuring pass and the final pass), so a debug build measures and links
+# the same image it boots - see the sanitize target.
+KERNEL_DEFINES ?=
 
 # QEMU settings
 # Choose a host-compatible QEMU audio backend by default.
@@ -125,10 +129,20 @@ ISO_DOCS = docs/INSTALL.md docs/USER_GUIDE.md docs/PROGRAMMING_GUIDE.md \
            docs/TECHNICAL_REFERENCE.md docs/TUTORIAL.md docs/API_REFERENCE.md \
            docs/NETWORKING_GUIDE.md install/docs/ISO_README.txt
 
+# Live optical disc (Phase 02). A file-level archive of the OS - not a disk
+# image - is loaded into RAM by the bootloader and the kernel formats the RAM
+# root and populates it file by file. See docs/LIVE_INSTALL_DESIGN.md.
+LIVE_ISO = mellivora-live.iso
+LIVE_ARC = live.arc
+LIVE_ARC_BUILDER = tools/build_live_archive.py
+LIVE_ISO_BUILDER = install/tools/build_live_iso.sh
+LIVE_DEPS = $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN) $(LIB_BINS) $(LIVE_ARC_BUILDER) $(LIVE_ISO_BUILDER) \
+            install/boot/stage1.asm install/boot/liveboot.asm $(PROG_BINS)
+
 # Populate script
 POPULATE = python3 populate.py
 
-.PHONY: check-fuzz check-usb all clean run run-32 run-iso run-serial debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
+.PHONY: check-fuzz check-usb all clean run run-32 run-iso run-serial debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop sanitize iso iso-check iso-lite iso-verify test-iso live live-iso check-live check-install sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-multidev check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE console console-attach
 
 all: $(IMAGE)
 
@@ -176,7 +190,8 @@ endif
 C_CFLAGS = -c -O2 -std=c11 -ffreestanding -fno-builtin -fno-stack-protector \
            -fno-pic -fno-pie -fno-asynchronous-unwind-tables -fno-unwind-tables \
            -march=pentium4 -mtune=pentium4 \
-           -mno-sse -mno-mmx -msoft-float -Wall -Wextra -Werror -Ic/include
+           -mno-sse -mno-mmx -msoft-float -Wall -Wextra -Werror -Ic/include \
+           -Ic/crypto/libsodium/include -Ic/crypto/libsodium/include/sodium
 
 C_INCS    = $(wildcard c/include/*.h c/include/*/*.h)
 C_OBJ_DIR = .build/c
@@ -193,8 +208,37 @@ C_USER_RT_OBJS = $(C_RT_OBJS) $(C_OBJ_DIR)/rt/stdlib.o \
                  $(C_OBJ_DIR)/rt/start.o
 
 # The kernel module: a C subsystem linked at the cmod slot (kernel/data.inc).
-CMOD_OBJS = $(C_OBJ_DIR)/kmod/kmod.o $(C_RT_OBJS)
+CMOD_OBJS = $(C_OBJ_DIR)/kmod/kmod.o $(C_OBJ_DIR)/kmod/crypto_selftest.o \
+            $(C_OBJ_DIR)/kmod/crypto.o $(LIBSODIUM_OBJS) $(C_RT_OBJS)
 CMOD_BLOB = c/build/kmod.bin
+
+# Vendored libsodium core (c/crypto/libsodium/LICENSE, ISC). Only the files the
+# native sshd needs are compiled; the headers ship whole so the internal
+# includes resolve exactly as upstream lays them out. The upstream build is not
+# run, so the config macros are set here and sodium_init/randombytes are the
+# small shims in c/kmod/kmod.c rather than libsodium's platform glue.
+LIBSODIUM_DIR = c/crypto/libsodium
+# The generic dispatchers are not compiled: crypto_auth.c and crypto_kdf.c
+# route to hmacsha512256/blake2b, which this tree does not vendor. The Phase 04
+# code calls crypto_auth_hmacsha256 and crypto_kdf_hkdf_sha256 directly.
+LIBSODIUM_SRCS := $(filter-out \
+    $(LIBSODIUM_DIR)/src/crypto_auth/crypto_auth.c \
+    $(LIBSODIUM_DIR)/src/crypto_kdf/crypto_kdf.c, \
+    $(shell find $(LIBSODIUM_DIR)/src -name '*.c' | sort))
+LIBSODIUM_OBJS := $(patsubst $(LIBSODIUM_DIR)/src/%.c,$(C_OBJ_DIR)/libsodium/%.o,$(LIBSODIUM_SRCS))
+
+# libsodium is upstream code and is not held to this tree's -Werror: it is
+# compiled with the same freestanding ABI flags, but sections are split so the
+# link can drop the primitives Phase 04 does not reach.
+LIBSODIUM_CFLAGS = -c -Os -std=c11 -ffreestanding -fno-builtin \
+    -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables \
+    -fno-unwind-tables -march=pentium4 -mtune=pentium4 -mno-sse -mno-mmx \
+    -msoft-float -ffunction-sections -fdata-sections -DCONFIGURED=1 \
+    -I$(LIBSODIUM_DIR)/include -I$(LIBSODIUM_DIR)/include/sodium -Ic/include
+
+$(C_OBJ_DIR)/libsodium/%.o: $(LIBSODIUM_DIR)/src/%.c
+	@mkdir -p $(dir $@)
+	$(C_CC) $(LIBSODIUM_CFLAGS) -o $@ $<
 
 # Every C program in c/prog is linked at PROGRAM_BASE against the user runtime
 # and the start-up in c/rt/start.c, so a program is one main() and no boilerplate.
@@ -211,10 +255,10 @@ $(CMOD_BLOB): $(CMOD_OBJS) c/kmod/kmain.ld $(C_OBJ_DIR)/kmod.addr
 	@mkdir -p $(dir $@)
 	$(C_LD) -m elf_i386 -T c/kmod/kmain.ld \
 	    --defsym=cmod_addr=`cat $(C_OBJ_DIR)/kmod.addr` \
-	    --oformat binary -o $@ $(CMOD_OBJS)
+	    --gc-sections --oformat binary -o $@ $(CMOD_OBJS)
 	@SIZE=$$(wc -c < $@); \
-	if [ $$SIZE -gt 32768 ]; then \
-	    echo "  ERROR: $@ is $$SIZE bytes; the slot is 32 KB (kernel/data.inc)"; \
+	if [ $$SIZE -gt 131072 ]; then \
+	    echo "  ERROR: $@ is $$SIZE bytes; the slot is 128 KB (kernel/data.inc)"; \
 	    exit 1; \
 	fi
 
@@ -309,7 +353,7 @@ KERNEL_MAX_BYTES = 4194304
 #      blob, and refuses to assemble if the address has gone stale.
 $(C_OBJ_DIR)/kernel-probe.bin: $(KERNEL_SRC) $(KERNEL_INCS)
 	@mkdir -p $(dir $@)
-	$(NASM) -f bin -O0 -w-zeroing -w-label-redef-late -DCMOD_ABSENT -o $@ $(KERNEL_SRC)
+	$(NASM) -f bin -O0 -w-zeroing -w-label-redef-late $(KERNEL_DEFINES) -DCMOD_ABSENT -o $@ $(KERNEL_SRC)
 
 $(C_OBJ_DIR)/kmod.addr: $(C_OBJ_DIR)/kernel-probe.bin
 	@SIZE=$$(wc -c < $<); \
@@ -318,7 +362,7 @@ $(C_OBJ_DIR)/kmod.addr: $(C_OBJ_DIR)/kernel-probe.bin
 	echo "  [c] C module slot at $$(cat $@)"
 
 $(KERNEL_BIN): $(KERNEL_SRC) $(KERNEL_INCS) $(CMOD_BLOB)
-	$(NASM) -f bin -O0 -w-zeroing -w-label-redef-late -DCMOD_ADDR=`cat $(C_OBJ_DIR)/kmod.addr` -o $@ -l $(@:.bin=.lst) $<
+	$(NASM) -f bin -O0 -w-zeroing -w-label-redef-late $(KERNEL_DEFINES) -DCMOD_ADDR=`cat $(C_OBJ_DIR)/kmod.addr` -o $@ -l $(@:.bin=.lst) $<
 	@SIZE=$$(wc -c < $@); \
 	if [ $$SIZE -gt $(KERNEL_MAX_BYTES) ]; then \
 		echo "  ERROR: $@ is $$SIZE bytes (limit $(KERNEL_MAX_BYTES)):"; \
@@ -412,6 +456,18 @@ run-serial: check-qemu $(IMAGE)
 	@echo "    Connect with:  nc localhost 4555"
 	@echo "    Host: $(UNAME_S), audio backend: $(QEMU_AUDIO_BACKEND)"
 	$(QEMU) $(QEMU_FLAGS) -serial tcp:127.0.0.1:4555,server=on,wait=off
+
+# Host COM1 console (serial, not a network protocol): launch a headless QEMU
+# on the image and relay this terminal to its serial port. The endpoint is a
+# loopback Unix socket inside a private temp dir, so it is never reachable
+# from a LAN. Ctrl+D leaves the console and stops the guest.
+console: check-qemu $(IMAGE)
+	@echo "=== Mellivora COM1 console (serial; Ctrl+D to leave) ==="
+	python3 tools/serial_console.py --run $(IMAGE)
+
+# Attach to a machine already running under `make run-serial`.
+console-attach:
+	python3 tools/serial_console.py --tcp 127.0.0.1:4555
 
 # Boot the installer ISO in QEMU with a blank target disk.
 run-iso: check-qemu iso
@@ -668,6 +724,55 @@ iso: $(ISO_DISK_IMAGE) $(ISO_TOOLS) $(ISO_DOCS) README.md LICENSE CHANGELOG.md
 	@install/tools/build_iso.sh --image $(ISO_DISK_IMAGE) --out $(ISO_FILE)
 	@echo "=== Installer ISO ready: $(ISO_FILE) ==="
 
+# Build the live optical disc (Phase 02). The archive is a file-level manifest
+# of the OS, assembled from the freshly built programs; the ISO then boots the
+# real kernel from the CD with no hard disk. Not an image copy: the kernel
+# formats a RAM root and populates it file by file.
+$(LIVE_ARC): $(LIVE_ARC_BUILDER) $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN) $(PROG_BINS) $(LIB_BINS)
+	@echo "=== Building the live file archive ==="
+	@$(PYTHON) $(LIVE_ARC_BUILDER) $(LIVE_ARC) $(PROG_DIR)
+
+live: $(LIVE_DEPS)
+	@$(PYTHON) $(LIVE_ARC_BUILDER) $(LIVE_ARC) $(PROG_DIR)
+	@install/tools/build_live_iso.sh --kernel $(KERNEL_BIN) --archive $(LIVE_ARC) --out $(LIVE_ISO)
+	@echo "=== Live ISO ready: $(LIVE_ISO) ==="
+
+live-iso: live
+
+# Live boot gate (Phase 02): boots the CD with no disk and proves a working
+# read-write RAM filesystem, a user-mode program, volatility across the shell's
+# own reboot, and that an attached sentinel disk is left byte-for-byte
+# unchanged.
+check-live: live
+	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
+	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
+		echo "  SKIP  live boot: no QEMU found"; \
+	else \
+		LIVE_ALLOW_SKIP=1 python3 tests/test_live.py --iso $(LIVE_ISO); \
+	fi
+
+# Native installer gate (Phase 03): installs onto a blank disk from the live
+# shell, boots the installed disk alone, and proves cancel, undersize refusal,
+# simulated write failure, and a second-disk sentinel left untouched.
+check-install: live
+	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
+	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
+		echo "  SKIP  native install: no QEMU found"; \
+	else \
+		INSTALL_ALLOW_SKIP=1 python3 tests/test_install.py --iso $(LIVE_ISO); \
+	fi
+
+# UTM keyboard gate: the machine that originally wedged the installer wizard
+# (i8042 disabled, USB keyboard on an EHCI controller) must reach the shell
+# and run a typed command.
+check-ehci-kbd: live
+	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
+	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
+		echo "  SKIP  EHCI keyboard: no QEMU found"; \
+	else \
+		LIVE_ALLOW_SKIP=1 python3 tests/test_ehci_keyboard.py --iso $(LIVE_ISO); \
+	fi
+
 # Same disc with a 64 MB payload: quicker to download, installs a smaller disk
 iso-lite:
 	@$(MAKE) --no-print-directory iso \
@@ -718,6 +823,18 @@ check-boot: $(POPULATE_STAMP)
 # syscall validation and networking, all driven over COM1 in QEMU.
 check-runtime: $(POPULATE_STAMP)
 	@RUNTIME_ALLOW_SKIP=1 bash tests/test_runtime.sh $(IMAGE)
+
+# Phase 01 gate: the multi-device ATA driver. Boots disposable copies with a
+# sentinel on the secondary channel (byte-for-byte unchanged), the disk on the
+# secondary master, the observed UTM CD-on-primary topology, and two disks that
+# both claim a filesystem (refused as ambiguous).
+check-multidev: $(POPULATE_STAMP)
+	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
+	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
+		echo "  SKIP  multi-device: no QEMU found"; \
+	else \
+		python3 tests/test_multidev.py $(IMAGE); \
+	fi
 
 # The M7 exit criterion on two machines: a virtual Ethernet segment joins two
 # QEMU guests running the same image through -snapshot overlays, and one shares
@@ -845,7 +962,7 @@ check-faults: $(POPULATE_STAMP)
 	echo "  PASS  all fault-injection runs"
 
 # Run regression tests (requires full build)
-check: full check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap check-desktop check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
+check: full check-parity check-cmodule check-samples check-boot check-runtime check-multidev check-live check-install check-ehci-kbd check-twovm check-loader check-crypt check-perf check-heap check-desktop check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
 	@bash tests/test_build.sh
 	@python3 tests/test_hbfs.py
 
@@ -1042,10 +1159,8 @@ check-samples:
 sanitize:
 	@echo "=== Debug-bounds regression (KERNEL_DEBUG_BOUNDS=1; not a sanitizer) ==="
 	$(MAKE) clean
-	$(NASM) -f bin -O0 -DKERNEL_DEBUG_BOUNDS=1 \
-		-o $(KERNEL_BIN) -l $(KERNEL_BIN:.bin=.lst) $(KERNEL_SRC)
-	$(MAKE) full
-	$(MAKE) check
+	$(MAKE) full KERNEL_DEFINES=-DKERNEL_DEBUG_BOUNDS=1
+	$(MAKE) check KERNEL_DEFINES=-DKERNEL_DEBUG_BOUNDS=1
 	@echo "=== Debug-bounds regression complete ==="
 
 # Show component sizes

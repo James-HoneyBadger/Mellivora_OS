@@ -195,7 +195,11 @@ copy_user_string:
         sub edx, eax
         jmp .csu_lim
 .csu_area:
-        ; Above the window: the string has to sit inside one VMA.
+        ; Above the window: the string has to sit inside one VMA. vm_find_area
+        ; takes the address in EBX, which still holds the max length here - pass
+        ; the source (still in EAX after user_ptr_ok) instead, or the lookup
+        ; probes address 1024 and finds nothing.
+        mov ebx, eax
         call vm_find_area         ; EAX = area or 0
         test eax, eax
         jz .csu_bad

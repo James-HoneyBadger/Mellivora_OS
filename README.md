@@ -2,7 +2,9 @@
 
 # Mellivora OS
 
-![Release](https://img.shields.io/github/v/release/James-HoneyBadger/Mellivora_OS?display_name=tag) ![License](https://img.shields.io/github/license/James-HoneyBadger/Mellivora_OS) ![Platform](https://img.shields.io/badge/platform-x86%20%7C%20QEMU-blue) ![Language](https://img.shields.io/badge/language-NASM%20%2B%20C-informational)
+*Honey Badger Universe LLC*
+
+![Release](https://img.shields.io/github/v/release/James-HoneyBadger/MellivoraOS?display_name=tag) ![License](https://img.shields.io/github/license/James-HoneyBadger/MellivoraOS) ![Platform](https://img.shields.io/badge/platform-x86%20%7C%20QEMU-blue) ![Language](https://img.shields.io/badge/language-NASM%20%2B%20C-informational)
 
 **A bare-metal 32-bit x86 operating system built from NASM assembly and freestanding C.**
 
@@ -261,7 +263,7 @@ works — `make check-toolchain` runs a probe and reports which one is used.
 ### Build & Run
 
 ```bash
-git clone https://github.com/James-HoneyBadger/Mellivora_OS.git
+git clone https://github.com/James-HoneyBadger/MellivoraOS.git
 cd Mellivora_OS
 make full      # Build everything
 make run       # Launch in QEMU
@@ -523,7 +525,7 @@ ARM hardware cannot boot Mellivora natively; use QEMU's x86 system emulator on A
 
 ## 📜 License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [GNU GPL version 3 only](LICENSE) (GPL-3.0-only). Previously granted MIT permissions remain valid; see [LICENSE-MIT-LEGACY](LICENSE-MIT-LEGACY).
 
 Copyright (c) 2026 Honey Badger Universe
 

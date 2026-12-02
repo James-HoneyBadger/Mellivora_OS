@@ -154,13 +154,19 @@ vga_putchar:
         je .vp_remote_done
         mov edx, [rc_cap_len]
         cmp edx, RC_OUT_MAX
-        jae .vp_remote_done
+        jae .vp_remote_full
         mov [rc_cap_buf + edx], al
         inc dword [rc_cap_len]
 .vp_remote_done:
         popf
         popad
         ret
+.vp_remote_full:
+        ; The capture buffer is full: the answer will be truncated, and the
+        ; console has to be able to say so. The flag is what turns the reply's
+        ; status byte into RC_ST_TRUNC when the command ends.
+        mov dword [rc_overflow], 1
+        jmp .vp_remote_done
 
 .vp_normal:
         popf                            ; Restore caller's interrupt flag (only sti if caller had IF=1)

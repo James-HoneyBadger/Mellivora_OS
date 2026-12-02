@@ -233,6 +233,9 @@ usb_init:
         jmp .next_dev
 
 .no_controller:
+        ; No UHCI: try an EHCI controller instead. A machine whose only
+        ; keyboard is a USB keyboard on USB 2.0 is otherwise keyboard-less.
+        call ehci_init
         popad
         ret
 
@@ -390,6 +393,8 @@ usb_start:
 ; when there was not, which is the one asymmetry of a control transfer.
 ;---------------------------------------
 usb_control:
+        cmp dword [usb_hc], 1
+        je ehci_control
         pushad
         cmp dword [usb_running], 0
         je .fail
@@ -746,6 +751,8 @@ usb_hid_start:
 ;   Preserves all registers except flags.
 ;---------------------------------------
 usb_hid_arm_td:
+        cmp dword [usb_hc], 1
+        je ehci_hid_arm
         push eax
         push ecx
         push edx
@@ -801,6 +808,8 @@ usb_hid_arm_td:
 ; is usb_hid_poll, which arms and checks without waiting.
 ;---------------------------------------
 usb_intr_in:
+        cmp dword [usb_hc], 1
+        je ehci_intr_in
         pushad
         call usb_hid_arm_td
         jc .fail
@@ -855,6 +864,8 @@ usb_intr_in:
 ; descriptor is re-armed. The drain is bounded so one tick cannot get stuck.
 ;---------------------------------------
 usb_hid_poll:
+        cmp dword [usb_hc], 1
+        je ehci_hid_poll
         pushad
         cmp dword [usb_hid_ep], 0
         je .out
@@ -1927,11 +1938,37 @@ usb_log_msc_sense:
         ret
 
 ;---------------------------------------
+; usb_port_status - read one root port's status register
+;   AL = port index (0-based)
+;   Out: EAX = raw status (UHCI 16-bit, EHCI 32-bit); callers test bit 0
+;---------------------------------------
+usb_port_status:
+        cmp dword [usb_hc], 1
+        je .ehci
+        push edx
+        movzx eax, al
+        shl eax, 1                      ; UHCI ports are 2 bytes apart
+        add eax, UHCI_PORTSC1
+        mov edx, [usb_io_base]
+        add edx, eax
+        xor eax, eax
+        in ax, dx
+        pop edx
+        ret
+.ehci:
+        movzx eax, al
+        shl eax, 2                      ; EHCI ports are 4 bytes apart
+        add eax, EHCI_PORTSC1
+        jmp ehci_mmio_read
+
+;---------------------------------------
 ; usb_port_reset - reset one root port and wait for it to be enabled
 ;   AL = port index (0 or 1)
 ;   Out: CF=0 if the port came back enabled, CF=1 if it did not
 ;---------------------------------------
 usb_port_reset:
+        cmp dword [usb_hc], 1
+        je ehci_port_reset
         pushad
         movzx eax, al
         shl eax, 1                      ; PORTSC1 is 0x10, PORTSC2 is 0x12
@@ -1994,15 +2031,11 @@ usb_enumerate:
 .find_port:
         mov eax, ebp
         and eax, 0xFF
-        shl eax, 1
-        add eax, UHCI_PORTSC1
-        mov edx, [usb_io_base]
-        add edx, eax
-        in ax, dx
-        test ax, UHCI_PORT_CCS
+        call usb_port_status
+        test eax, UHCI_PORT_CCS         ; bit 0 means the same on UHCI and EHCI
         jnz .reset_port
         inc ebp
-        cmp ebp, 2
+        cmp ebp, [usb_ports]
         jb .find_port
         jmp .no_device
 .reset_port:
@@ -2122,16 +2155,14 @@ usb_scan:
         pushad
         cmp dword [usb_running], 0
         je .out
+        cmp dword [usb_hc], 1
+        je .out                        ; EHCI hot-plug is not implemented yet
 
         cmp dword [usb_dev_present], 0
         je .look
         mov eax, [usb_dev_port]
-        shl eax, 1                      ; PORTSC1 is 0x10, PORTSC2 is 0x12
-        add eax, UHCI_PORTSC1
-        mov edx, [usb_io_base]
-        add edx, eax
-        in ax, dx
-        test ax, UHCI_PORT_CCS
+        call usb_port_status
+        test eax, UHCI_PORT_CCS
         jnz .out                        ; still there, nothing to do
         call usb_detach
 
@@ -2139,15 +2170,11 @@ usb_scan:
         xor ebp, ebp
 .port:
         mov eax, ebp
-        shl eax, 1
-        add eax, UHCI_PORTSC1
-        mov edx, [usb_io_base]
-        add edx, eax
-        in ax, dx
-        test ax, UHCI_PORT_CCS
+        call usb_port_status
+        test eax, UHCI_PORT_CCS
         jnz .found
         inc ebp
-        cmp ebp, 2
+        cmp ebp, [usb_ports]
         jb .port
         jmp .out
 .found:
@@ -2459,6 +2486,7 @@ usb_hex_dword:
 USB_DEV_ADDRESS equ 1
 
 msg_usb_uhci:         db "usb: UHCI host controller ready", 0
+msg_usb_ehci:         db "usb: EHCI host controller ready", 0
 msg_usb_running:      db "usb: frame list installed, controller running", 0
 msg_usb_connected:    db "usb: a device is plugged into a root port", 0
 msg_usb_empty:        db "usb: no device on the root ports", 0

@@ -1,0 +1,58 @@
+name: Live and native install
+
+# Builds the optical live disc and proves the genuine live/install path, not
+# the image-based installer: boot from the CD with no hard disk, operate a
+# volatile RAM root, install file-by-file onto a blank disk, boot the
+# installed disk alone, and refuse undersized destinations. The capacity
+# matrix sweeps the supported size range from the smallest disc that fits the
+# archive up to the 2 GiB filesystem ceiling.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-install:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nasm make python3 xorriso qemu-system-x86 \
+            clang lld binutils
+
+      - name: Build the live disc
+        run: make live
+
+      - name: Live boot gate (no hard disk, volatile RAM root)
+        run: make check-live
+
+      - name: Native install gate (file-by-file install and reboot)
+        run: make check-install
+
+      - name: UTM keyboard gate (i8042 disabled, EHCI USB keyboard)
+        run: make check-ehci-kbd
+
+      - name: Capacity matrix (18 MiB through the 2 GiB ceiling)
+        run: python3 tests/test_capacity.py
+
+      - name: Record the disc checksum
+        run: sha256sum mellivora-live.iso | tee SHA256SUMS-live
+
+      - name: Upload the disc checksum
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mellivora-live-checksum-${{ github.sha }}
+          path: SHA256SUMS-live
+          retention-days: 7

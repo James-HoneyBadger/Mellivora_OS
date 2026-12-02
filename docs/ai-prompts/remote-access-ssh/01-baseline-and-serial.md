@@ -1,0 +1,5 @@
+# Mellivora — baseline and serial
+
+Inspect AGENTS.md, HBSS.md, SECURITY.md, Makefile, docs/spec/NETWORK.md, docs/NETWORKING_GUIDE.md, kernel/remote.inc, kernel/share.inc, kernel/net.inc and tools/qemu_drive.py. Preserve existing dirty work and the running VM; inventory git status, use a separate worktree/branch or explicitly isolated build directory, and never overwrite uncommitted changes. Establish baseline tests and document exact toolchain. Prove COM1 command execution with a disposable, independently built disk image or a copy made only after clean shutdown; do not bypass QEMU image locks or copy a live mutable filesystem as if consistent. Use loopback or permission-restricted Unix sockets. Verify actual boot marker, prompt, version and directory listing using existing shell commands. Test reconnect, bounded timeout, cleanup and no impact on the live VM. Provide a simple host-side console utility and documented run target if needed. This is serial access, not native SSH. Deliver reproducible test logs and a remote-access architecture note.
+
+Update REMOTE_ACCESS_PROGRESS.md with evidence and gate result before advancing.

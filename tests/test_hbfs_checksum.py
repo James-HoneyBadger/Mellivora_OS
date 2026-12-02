@@ -5,8 +5,9 @@ Four things have to hold, and only the last is interesting on its own:
 
   * the CRC-32C in the builder and the one in tools/fsck_hbfs.py are the same
     function, pinned to the catalogue value for "123456789";
-  * a v3 superblock is byte-for-byte what it has always been, so adding
-    checksums to v4 did not quietly change the volume every image uses;
+  * a v3 superblock keeps its geometry, stays out of the v4 header area, and
+    writes only the shared volume label after the geometry, so adding checksums
+    to v4 did not quietly change the volume every image uses;
   * the checksum trailers fit in room the runs already had, so no allocation
     bit and no directory entry moved to make space for them;
   * a v4 image built by populate.py passes `fsck_hbfs.py --complain`, and the
@@ -99,14 +100,21 @@ def main():
         check("checker crc32c matches the catalogue",
               fsck.crc32c(b"123456789") == 0xE3069283)
 
-        # v3 is untouched: magic, version field 1, the geometry it always had,
-        # and nothing written after it.
+        # v3 keeps the geometry it always had, stays out of the v4 header area,
+        # and writes only the shared volume label after the geometry. M3 made a
+        # name a property of every volume - v3 and v4 alike - so the label at
+        # offset 80 is part of the v3 layout now, while the v4 checksum fields
+        # (offsets 60..79) must still be absent.
         v3 = populate.create_superblock(3)
         check("v3 magic and version field unchanged",
               struct.unpack_from("<I", v3, 0)[0] == 0x48424653
               and struct.unpack_from("<I", v3, 4)[0] == 1)
-        check("v3 writes nothing past the block size",
-              not any(v3[32:]))
+        check("v3 leaves the v4 header area alone",
+              not any(v3[32:populate.HBFS4_OFF_CHECKSUM + 4]))
+        check("v3 carries the volume label and nothing else",
+              v3[populate.HBFS_SB_LABEL:populate.HBFS_SB_LABEL + 9]
+              == b"MELLIVORA"
+              and not any(v3[populate.HBFS_SB_LABEL + 9:]))
 
         # v4 puts its header where the constants say, and nowhere v3 looks.
         v4 = populate.create_superblock(4, features=populate.HBFS4_FEATURE_EXTENTS,
