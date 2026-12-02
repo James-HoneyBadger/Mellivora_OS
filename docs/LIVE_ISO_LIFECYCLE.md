@@ -53,6 +53,7 @@ mechanical and auditable.
 ## Commands
 
 ```bash
+make check-live-iso          # publication rules only (no QEMU, about a second)
 make live-publish            # build + all gates + atomic replace
 make live-status             # published hash, manifest summary, newer source?
 make live-validate LIVE_VALIDATE_ARGS="--iso /path/to.iso"
@@ -80,6 +81,12 @@ cache, which is what an actively edited checkout wants.
 `validate --no-capacity` exists to re-check a specific file quickly. `publish`
 has no such switch: an image that was not run through the capacity matrix is
 not published.
+
+`tests/test_live_iso.py` proves the rules that decide *whether* a disc reaches
+the published path - fingerprint tracking including deletion, lock exclusivity,
+the missing-gate preflight, orphan detection, failure leaving the published
+image untouched, and a successful atomic promotion with generation retention -
+with the build and gates injected, so it needs no hypervisor.
 
 ## Automatic triggers
 

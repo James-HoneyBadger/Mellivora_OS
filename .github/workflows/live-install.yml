@@ -45,6 +45,9 @@ jobs:
         run: |
           sh tools/find_c_toolchain.sh | tee toolchain-report.txt
 
+      - name: Publication rules (no QEMU)
+        run: make check-live-iso
+
       # build + live boot gate + native install gate + EHCI keyboard gate +
       # capacity matrix, with no skip switch. QEMU is required.
       - name: Build, gate and publish the live disc

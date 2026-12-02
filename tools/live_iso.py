@@ -245,8 +245,8 @@ class PublishLock:
     elsewhere an O_EXCL lock file with a live-PID check is used.
     """
 
-    def __init__(self, path: Path = LOCK_PATH):
-        self.path = path
+    def __init__(self, path: Path | None = None):
+        self.path = path or LOCK_PATH
         self._handle = None
 
     def __enter__(self) -> "PublishLock":
@@ -310,17 +310,37 @@ def _run_logged(argv: list[str], log_path: Path, timeout: int, env: dict | None 
             cwd=str(ROOT),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
-            text=True,
             env=merged_env,
             start_new_session=True,
         )
+        deadline = time.monotonic() + timeout
+        exit_code = None
         try:
             assert proc.stdout is not None
-            for line in proc.stdout:
-                sys.stdout.write(line)
+            fd = proc.stdout.fileno()
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(argv, timeout)
+                # select() lets a gate that prints a partial line (a progress
+                # "PASS ..." without a newline) still reach the console, and
+                # keeps the timeout meaningful when a guest wedges.
+                try:
+                    import select
+
+                    ready, _, _ = select.select([fd], [], [], min(remaining, 1.0))
+                    if not ready:
+                        continue
+                except ImportError:  # pragma: no cover - Windows
+                    pass
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                text = chunk.decode("utf-8", "replace")
+                sys.stdout.write(text)
                 sys.stdout.flush()
-                log.write(line)
-            proc.wait(timeout=timeout)
+                log.write(text)
+            proc.wait()
             exit_code = proc.returncode
         except subprocess.TimeoutExpired:
             try:
@@ -330,6 +350,9 @@ def _run_logged(argv: list[str], log_path: Path, timeout: int, env: dict | None 
             proc.wait()
             log.write("\n[tools/live_iso.py] TIMEOUT after %ds\n" % timeout)
             exit_code = 124
+        finally:
+            if proc.stdout is not None:
+                proc.stdout.close()
     return {
         "argv": argv,
         "exit": exit_code,
@@ -466,6 +489,22 @@ def gate_list(capacity: bool) -> list[str]:
     return ["live", "install", "ehci"] + (["capacity"] if capacity else [])
 
 
+def assert_gates_present(capacity: bool) -> None:
+    """A missing gate is a missing check, so refuse before building anything."""
+    missing = []
+    for name in gate_list(capacity):
+        spec = GATES.get(name)
+        if spec is None:
+            missing.append(name)
+        elif not (ROOT / spec[0]).is_file():
+            missing.append(spec[0])
+    if missing:
+        raise LifecycleError(
+            "required gate script(s) missing: " + ", ".join(missing) + "; nothing is published",
+            EXIT_GATE,
+        )
+
+
 def validate_iso(iso: Path, *, capacity: bool, tag: str) -> list[dict]:
     """Run the genuine gates against iso. Any skip or failure is fatal."""
     results = []
@@ -508,6 +547,7 @@ def _published_manifest() -> dict | None:
 def publish(*, clean: bool, keep: int, capacity: bool) -> int:
     require_tools(with_qemu=True)
     assert_live_iso_overridable()
+    assert_gates_present(capacity)
 
     orphans = orphan_programs()
     if orphans:
