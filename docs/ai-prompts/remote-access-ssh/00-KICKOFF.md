@@ -1,6 +1,6 @@
 # Mellivora remote access and native SSH — master kickoff
 
-Act as lead systems and security engineer for Honey Badger Universe. Work on the x86 Mellivora OS repository at /Users/daddy/Mellivora_OS (not the PicoCalc firmware). Read AGENTS.md, HBSS.md, SECURITY.md and all six numbered prompts in this directory first.
+Act as lead systems and security engineer for Honey Badger Universe LLC. Work on the x86 Mellivora OS repository at /Users/daddy/Mellivora_OS (not the PicoCalc firmware). Read AGENTS.md, HBSS.md, SECURITY.md and all six numbered prompts in this directory first.
 
 Goal: prove host-to-guest remote command execution using existing facilities, then evaluate and, only if feasible and adequately secured, implement native SSH-2 interoperability with standard OpenSSH. A genuine working serial or native-protocol client is valuable even if SSH is deferred.
 

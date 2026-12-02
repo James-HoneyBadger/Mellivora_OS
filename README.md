@@ -1,4 +1,4 @@
-<p align="center"><img src="hb-classic-banner.svg" alt="Mellivora OS — A bare-metal hobby operating system; Honey Badger Universe" width="960"></p>
+<p align="center"><img src="hb-classic-banner.svg" alt="Mellivora OS — A bare-metal hobby operating system; Honey Badger Universe LLC" width="960"></p>
 
 # Mellivora OS
 
@@ -315,7 +315,7 @@ Mellivora_OS/
 ├── kernel.asm              Kernel entry + 30 modular includes in `kernel/`
 ├── Makefile                Build system (make full / make run / make debug)
 ├── populate.py             HBFS image populator with subdirectory support
-├── CHANGELOG.md            Version history (v1.0 → v15.0.0)
+├── CHANGELOG.md            Version history (v1.0 → v15.1.0)
 ├── README.md               This file
 ├── programs/               User-space assembly programs
 │   ├── syscalls.inc        Shared syscall constants and helpers
@@ -532,7 +532,7 @@ ARM hardware cannot boot Mellivora natively; use QEMU's x86 system emulator on A
 
 This project is licensed under the [GNU GPL version 3 only](LICENSE) (GPL-3.0-only). Previously granted MIT permissions remain valid; see [LICENSE-MIT-LEGACY](LICENSE-MIT-LEGACY).
 
-Copyright (c) 2026 Honey Badger Universe
+Copyright (c) 2026 Honey Badger Universe LLC
 
 ---
 

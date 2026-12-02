@@ -2296,10 +2296,14 @@ ssh_do_exec:
         mov ecx, 4
         call ssh_send_enc
 
-        ; CHANNEL_DATA: recipient + string(output).
+        ; Output: stdout for an allowed command, stderr for the denial so the
+        ; client's stdout/stderr and the exit status stay truthful.
         mov edi, ssh_hash_buf
         mov eax, [.ex_channel]
         call ssh_put_u32
+        cmp dword [.ex_status], 0
+        jne .ex_out_stderr
+        ; CHANNEL_DATA: recipient + string(output).
         mov eax, [.ex_outlen]
         call ssh_put_u32
         mov esi, ssh_exec_out
@@ -2311,6 +2315,23 @@ ssh_do_exec:
         mov al, SSH_MSG_CHANNEL_DATA
         mov esi, ssh_hash_buf
         call ssh_send_enc
+        jmp .ex_out_done
+.ex_out_stderr:
+        ; CHANNEL_EXTENDED_DATA: recipient + type(1=stderr) + string(output).
+        mov eax, 1
+        call ssh_put_u32
+        mov eax, [.ex_outlen]
+        call ssh_put_u32
+        mov esi, ssh_exec_out
+        mov ecx, [.ex_outlen]
+        call ssh_put_bytes
+        mov ecx, [.ex_outlen]
+        add ecx, 12
+        mov edi, [.ex_sess]
+        mov al, SSH_MSG_CHANNEL_EXTENDED_DATA
+        mov esi, ssh_hash_buf
+        call ssh_send_enc
+.ex_out_done:
 
         ; CHANNEL_EOF.
         mov edi, ssh_hash_buf
@@ -2497,9 +2518,9 @@ ssh_cmd_uname: db "uname"
 ssh_cmd_ver:   db "ver"
 ssh_cmd_help:  db "help"
 ssh_cmd_echo:  db "echo "
-ssh_uname_out: db "Mellivora OS v15.0.0 (x86)", 10
+ssh_uname_out: db "Mellivora OS v15.1.0 (x86)", 10
 ssh_uname_out_len: equ ($ - ssh_uname_out)
-ssh_ver_out:   db "Mellivora v15.0", 10
+ssh_ver_out:   db "Mellivora v15.1", 10
 ssh_ver_out_len: equ ($ - ssh_ver_out)
 ssh_help_out:  db "exec allowlist: uname, ver, help, echo <text>", 10
 ssh_help_out_len: equ ($ - ssh_help_out)

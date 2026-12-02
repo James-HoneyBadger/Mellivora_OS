@@ -307,9 +307,20 @@ machine VERSION → KEXINIT → ECDH → NEWKEYS → SERVICE → AUTH → EXEC.
   data and answers the `has_signature=false` probe with `SSH_MSG_USERAUTH_PK_OK`.
 - Exec opens one "session" channel and serves a small, documented allowlist:
   `uname`, `ver`, `help`, `echo <text>`; anything else returns
-  "command not permitted" with exit 127.
+  "command not permitted" with exit 127. Output goes to stdout
+  (`SSH_MSG_CHANNEL_DATA`) for an allowed command and to stderr
+  (`SSH_MSG_CHANNEL_EXTENDED_DATA`, type 1) for the denial, so the client's
+  stdout/stderr and the exit status stay truthful.
+- Replay and tampering are rejected by construction: the Poly1305 tag is keyed
+  by the per-packet sequence number, so a replayed or altered packet fails the
+  MAC and the session is dropped.
+- The listener is a polled kernel listener driven from the shell idle loop,
+  exactly like the share server (`kernel/share.inc`) — not an SCM task. The
+  firewall stays default-deny: opening the port is a separate
+  `net fw add tcp 22`.
 - `ssh start|stop|status` gates the listener; `ssh start` refuses when the
-  crypto module is absent.
+  crypto module is absent. Sessions, packet sizes and handshake steps are all
+  bounded (`SSH_MAX_SESS`, `SSH_RX_BUF`, `SSH_MAX_PACKET`, `SSH_DEADLINE`).
 
 ### Authorized-key provisioning (Sett)
 
@@ -476,13 +487,16 @@ and key rotation are documented in `docs/REMOTE_ACCESS.md` §4.
 
 ### Publication (maintainer-approved)
 
-On maintainer instruction ("sync to github, release this"), the branch was
-pushed to the repository's current location (`James-HoneyBadger/MellivoraOS`;
-the old `Mellivora_OS` name redirects) and published as a **pre-release**:
+On maintainer instruction the work was pushed and released at the repository's
+current location (`James-HoneyBadger/MellivoraOS`; the old `Mellivora_OS` name
+redirects):
 
-- Branch: `origin/dev/remote-access-ssh` (head `0afecb6`).
-- Release: tag `remote-access-ssh-rc1`, "Mellivora remote access + native
-  SSH-2 (RC1)", marked pre-release, targeting `dev/remote-access-ssh`.
-- Not merged into `main`.
+- Merged to `main` via PR #2 (SSH work) and PR #3 (version bump).
+- Full release: tag `v15.1.0`, "Mellivora OS v15.1.0 — native SSH-2 remote
+  access", from `main`, marked Latest.
+- OS version bumped to v15.1.0 across the kernel, POSIX `uname`, `neofetch`,
+  app manifests/catalog, Containerfile, docs and CHANGELOG; a fresh boot
+  reports `Mellivora OS v15.1.0 (x86)` over SSH.
+- The earlier `remote-access-ssh-rc1` pre-release was superseded and removed.
 
 
