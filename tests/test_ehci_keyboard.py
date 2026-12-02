@@ -66,7 +66,15 @@ def main() -> int:
         ser = SerialConsole(ser_path)
         mon = Monitor(mon_path)
 
-        # The boot menu defaults to Try after its timeout; no key needed.
+        # Select "Try" at the boot menu through the USB keyboard (the menu
+        # waits indefinitely; SeaBIOS serves INT 16h from the USB keyboard).
+        deadline = time.time() + 45
+        while time.time() < deadline and proc.poll() is None:
+            if "Choose (1-4)" in mon.screen():
+                mon.send_key("1")
+                break
+            time.sleep(0.2)
+
         if not ser.wait_for("MELLIVORA_BOOT_OK", 75, proc):
             print("EHCI keyboard gate: boot never reached the shell")
             print(ser.text()[-2000:])

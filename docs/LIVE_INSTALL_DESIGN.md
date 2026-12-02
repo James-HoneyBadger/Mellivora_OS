@@ -72,8 +72,9 @@ simulated write failure, a second-disk sentinel, and booting the installed disk
 are all proven.
 Phase 04: restart and qualification (done, tests/test_install.py). The live
 loader shows a boot menu - Try, Install, System Diagnostics, Boot from Hard
-Disk - with a timed Try default; Install auto-runs the installer and
-Diagnostics auto-runs sysinfo through a one-shot boot-mode flag. The
+Disk - and waits for an explicit choice (it never times out); Install
+auto-runs the installer and Diagnostics auto-runs sysinfo through a one-shot
+boot-mode flag. The
 completion screen asks for the media to be removed and Enter restarts through
 the same reset path the shell's reboot uses (ACPI, 8042, CF9, triple-fault
 fallbacks). The installed disk is proven to boot with an empty optical drive
