@@ -29,7 +29,6 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
-import os
 import subprocess
 import sys
 import tempfile
@@ -132,8 +131,9 @@ def test_lock_is_exclusive() -> None:
                 except li.LifecycleError as exc:
                     check("a second holder is refused", exc.code == li.EXIT_LOCKED,
                           f"exit {exc.code}")
+            check("no holder is reported once the lock is released", li.lock_is_held() is False)
             with li.PublishLock():
-                check("the lock is released when the holder exits", True)
+                check("a live holder is reported", li.lock_is_held() is True)
 
 
 def test_missing_gate_and_orphans() -> None:

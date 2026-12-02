@@ -94,6 +94,24 @@ FINGERPRINT_EXCLUDE = (
 )
 
 
+def lock_is_held(path: Path | None = None) -> bool:
+    """True when a publication currently holds the lock (probe, do not guess)."""
+    lock_path = path or LOCK_PATH
+    if not lock_path.is_file():
+        return False
+    try:
+        import fcntl
+    except ImportError:  # pragma: no cover - Windows
+        return lock_path.with_suffix(".owner").is_file()
+    with lock_path.open("a+") as fh:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        return False
+
+
 def utcnow() -> str:
     return _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -287,7 +305,9 @@ class PublishLock:
         if self._handle is not None:
             self._handle.close()
             self._handle = None
-        self.path.unlink(missing_ok=True)
+        # The lock file itself is left in place: the kernel drops the flock when
+        # the holder exits, so a leftover file is not evidence of a holder (and
+        # unlinking it would race a process that already opened it).
 
 
 # --------------------------------------------------------------------------
@@ -725,7 +745,7 @@ def status(as_json: bool) -> int:
             and PUBLISHED_ISO.is_file()
             and sha256_file(PUBLISHED_ISO) == manifest.get("iso", {}).get("sha256")
         ),
-        "lock_held": LOCK_PATH.exists(),
+        "lock_held": lock_is_held(),
         "generations": sorted(
             p.name for p in GENERATIONS.iterdir() if p.is_dir()
         ) if GENERATIONS.is_dir() else [],
