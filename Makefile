@@ -142,9 +142,12 @@ LIVE_ISO_BUILDER = install/tools/build_live_iso.sh
 LIVE_TOOL = tools/live_iso.py
 # Every input of the live disc: the components themselves, the archive and ISO
 # builders, the boot loader sources, the toolchain selector and this Makefile.
+# The archive builder stages every programs/*.bin, so the fixture binaries
+# (HBX and PE samples) are live inputs too: without them an isolated build
+# would ship a disc with 16 fewer programs than an incremental one.
 LIVE_DEPS = $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN) $(LIB_BINS) $(LIVE_ARC_BUILDER) $(LIVE_ISO_BUILDER) \
             install/boot/stage1.asm install/boot/liveboot.asm $(PROG_BINS) \
-            tools/find_c_toolchain.sh $(MAKEFILE_LIST)
+            $(HBX_BINS) $(PE_FIXTURES) tools/find_c_toolchain.sh $(MAKEFILE_LIST)
 
 # Populate script
 POPULATE = python3 populate.py
