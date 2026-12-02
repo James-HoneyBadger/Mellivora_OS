@@ -215,6 +215,47 @@ def test_failure_leaves_published_image_untouched() -> None:
                   json.loads(kw["PUBLISHED_MANIFEST"].read_text())["generation"] == "old")
 
 
+class _Sequence:
+    """source_fingerprint() stand-in that changes after the first call."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self):
+        self.calls += 1
+        fp = "a" * 64 if self.calls == 1 else "b" * 64
+        return {
+            "fingerprint": fp, "algorithm": "test", "files": 1,
+            "commit": "0" * 40, "branch": "test", "dirty": False, "dirty_files": [],
+        }
+
+
+def test_source_change_during_run_is_refused() -> None:
+    print("a tree that moves mid-run")
+    with tempfile.TemporaryDirectory() as tmpname:
+        tmp = Path(tmpname)
+        kw = layout(tmp)
+        kw["PUBLISHED_ISO"].write_bytes(b"known-good")
+        kw["PUBLISHED_MANIFEST"].write_text('{"generation": "old"}\n', encoding="utf-8")
+        before = sha(kw["PUBLISHED_ISO"])
+        injected = {
+            "build_candidate": _fake_build(tmp),
+            "validate_iso": lambda iso, *, capacity, tag: [],
+        }
+        fixture = _publish_fixture(tmp, injected)
+        fixture["source_fingerprint"] = _Sequence()
+        with patched(**kw, **fixture):
+            try:
+                code = li.publish(clean=False, keep=5, capacity=False)
+            except li.LifecycleError as exc:
+                code = exc.code
+        check("a source change during build/testing is refused",
+              code == li.EXIT_STALE, f"exit {code}")
+        check("the stale candidate is not promoted", sha(kw["PUBLISHED_ISO"]) == before)
+        check("the old manifest survives the refusal",
+              json.loads(kw["PUBLISHED_MANIFEST"].read_text())["generation"] == "old")
+
+
 def _fake_build(tmp: Path):
     counter = {"n": 0}
 
@@ -291,6 +332,7 @@ def main() -> int:
     test_lock_is_exclusive()
     test_missing_gate_and_orphans()
     test_failure_leaves_published_image_untouched()
+    test_source_change_during_run_is_refused()
     test_success_promotes_and_keeps_history()
     if FAILED:
         print(f"live iso lifecycle: {FAILED} check(s) failed")

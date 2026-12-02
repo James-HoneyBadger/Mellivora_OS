@@ -57,6 +57,7 @@ mechanical and auditable.
 
 ```bash
 make check-live-iso          # publication rules only (no QEMU, about a second)
+make live-inputs             # print the live target's prerequisites
 make live-publish            # build + all gates + atomic replace
 make live-status             # published hash, manifest summary, newer source?
 make live-validate LIVE_VALIDATE_ARGS="--iso /path/to.iso"
@@ -89,7 +90,9 @@ not published.
 the published path - fingerprint tracking including deletion, lock exclusivity,
 the missing-gate preflight, orphan detection, failure leaving the published
 image untouched, and a successful atomic promotion with generation retention -
-with the build and gates injected, so it needs no hypervisor.
+with the build and gates injected, so it needs no hypervisor. It also
+proves a tree that moves between the first and second fingerprint is refused
+rather than promoted, and `make check` runs it.
 
 ## Automatic triggers
 
