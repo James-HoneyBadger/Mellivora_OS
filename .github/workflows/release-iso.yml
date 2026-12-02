@@ -1,7 +1,11 @@
 name: Release Installer Discs
 
-# A release with no artefacts is only a tag: publish the disc people actually
-# install from, its small variant, and the checksums that go with them.
+# A release with no artefacts is only a tag: publish the discs people actually
+# install from - the image installer, its small variant, the live optical disc
+# and the checksums that go with them. The live disc is built and gated by
+# tools/live_iso.py, so only a validated image is attached. Nothing is tagged
+# or released without maintainer authorisation; this workflow runs on an
+# existing, explicitly approved release.
 on:
   release:
     types: [published]
@@ -20,9 +24,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout the requested tag
         uses: actions/checkout@v7
         with:
+          # Build the commit the release actually points at, not the default
+          # branch tip.
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
           fetch-depth: 0
 
       - name: Install build dependencies
@@ -34,9 +41,9 @@ jobs:
         run: |
           sh tools/find_c_toolchain.sh | tee toolchain-report.txt
 
-      # SOURCE_DATE_EPOCH makes the disc reproducible: rebuilding the same tag
+      # SOURCE_DATE_EPOCH makes the discs reproducible: rebuilding the same tag
       # gives the same bytes, so the published checksum stays meaningful.
-      - name: Build the discs
+      - name: Build the image installer discs
         run: |
           TAG="${{ github.event.release.tag_name || inputs.tag }}"
           export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct "$TAG")"
@@ -47,6 +54,15 @@ jobs:
           gzip -9 -n -k mellivora.iso mellivora-lite.iso
           sha256sum mellivora.iso mellivora-lite.iso \
             mellivora.iso.gz mellivora-lite.iso.gz > SHA256SUMS
+          cat SHA256SUMS
+
+      # Same gates as CI; the published live disc is the validated candidate,
+      # never a rebuilt-after-testing copy.
+      - name: Build, gate and publish the live disc
+        run: |
+          python3 tools/live_iso.py publish --clean
+          gzip -9 -n -k mellivora-live.iso
+          sha256sum mellivora-live.iso mellivora-live.iso.gz >> SHA256SUMS
           cat SHA256SUMS
 
       - name: Install the disc onto a blank disk and boot it
@@ -60,4 +76,6 @@ jobs:
           gh release upload "$TAG" \
             mellivora.iso mellivora-lite.iso \
             mellivora.iso.gz mellivora-lite.iso.gz \
+            mellivora-live.iso mellivora-live.iso.gz \
+            mellivora-live.iso.sha256 mellivora-live.manifest.json \
             SHA256SUMS toolchain-report.txt --clobber

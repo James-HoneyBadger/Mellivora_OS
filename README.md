@@ -475,6 +475,11 @@ Mellivora_OS/
 | `make iso-verify` | Validate the disc's El Torito record and payload |
 | `make iso-check` | Check the disc's structure without booting it |
 | `make test-iso` | Install the disc onto a blank disk in QEMU and boot it |
+| `make live` | Build the live optical disc (`mellivora-live.iso`) |
+| `make live-publish` | Build, gate and atomically publish the live disc |
+| `make live-status` | Show the published live disc and whether the source is newer |
+| `make live-watch` | Republish automatically once edits settle (debounced) |
+| `make live-watch-stop` | Stop the live disc watcher |
 | `make sanitize` | Clean-build with bounds instrumentation and run regressions |
 | `make bench` | Measure build and validation stages (host time) |
 | `make bench-check` | Compare build-time measurements with the baseline |

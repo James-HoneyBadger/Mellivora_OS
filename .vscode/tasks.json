@@ -7,6 +7,56 @@
 			"command": "make run",
 			"isBackground": true,
 			"problemMatcher": []
+		},
+		{
+			"label": "Live ISO: build candidate",
+			"type": "shell",
+			"command": "python3 tools/live_iso.py build",
+			"problemMatcher": [],
+			"presentation": { "panel": "dedicated", "reveal": "always" }
+		},
+		{
+			"label": "Live ISO: validate ISO",
+			"type": "shell",
+			"command": "python3 tools/live_iso.py validate --iso mellivora-live.iso",
+			"problemMatcher": [],
+			"presentation": { "panel": "dedicated", "reveal": "always" }
+		},
+		{
+			"label": "Live ISO: publish (build + gates + atomic replace)",
+			"type": "shell",
+			"command": "python3 tools/live_iso.py publish",
+			"problemMatcher": [],
+			"presentation": { "panel": "dedicated", "reveal": "always" }
+		},
+		{
+			"label": "Live ISO: publish (clean isolated build)",
+			"type": "shell",
+			"command": "python3 tools/live_iso.py publish --clean",
+			"problemMatcher": [],
+			"presentation": { "panel": "dedicated", "reveal": "always" }
+		},
+		{
+			"label": "Live ISO: status",
+			"type": "shell",
+			"command": "python3 tools/live_iso.py status",
+			"problemMatcher": [],
+			"presentation": { "panel": "dedicated", "reveal": "always" }
+		},
+		{
+			"label": "Live ISO: start watcher",
+			"type": "shell",
+			"command": "python3 tools/live_iso.py watch --debounce 120",
+			"isBackground": true,
+			"problemMatcher": [],
+			"presentation": { "panel": "dedicated", "reveal": "always" }
+		},
+		{
+			"label": "Live ISO: stop watcher",
+			"type": "shell",
+			"command": "python3 tools/live_iso.py watch --stop",
+			"problemMatcher": [],
+			"presentation": { "panel": "dedicated", "reveal": "always" }
 		}
 	]
 }

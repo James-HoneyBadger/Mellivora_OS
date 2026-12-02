@@ -88,6 +88,18 @@ installed disk - the exact path that failed in UTM. The matrix still awaits a
 human run on UTM itself; a reproducible release candidate and publication
 require maintainer approval.
 
+## Automatic disc lifecycle
+`make live` still builds the disc by hand. `make live-publish`
+(tools/live_iso.py) is the supported way to replace it: it builds a staged
+candidate from the current tree, removes every ALLOW_SKIP switch, runs the live,
+install, EHCI-keyboard and capacity gates against those exact bytes, and only
+then swaps `mellivora-live.iso` into place atomically with a provenance
+manifest, a SHA-256 file and a retained generation of the previous image. A
+failed or skipped gate, a candidate that changed during testing, or a tree that
+moved mid-build leaves the published disc untouched. See
+docs/LIVE_ISO_LIFECYCLE.md for the guarantees, the watcher, the CI/release
+wiring and the recovery steps.
+
 ## Browser edition
 
 See docs/ai-prompts/live-install/05-browser-edition.md for the independent v86
