@@ -131,9 +131,12 @@ checkout, and this document is their source of truth.
 | `started_utc`, `finished_utc` | UTC timestamps |
 
 The manifest describes a build; it does not claim the image is reproducible
-byte-for-byte across hosts. `SOURCE_DATE_EPOCH` is honoured by the release
-workflow so a tag's disc can be rebuilt, but timestamps and toolchain versions
-from other machines are not asserted to match.
+byte-for-byte. Two builds of one commit produce identical archive contents -
+the build log records the archive's file count and CRC-32C - but xorriso
+records each staged file's timestamp, so the ISO bytes differ between runs even
+with `SOURCE_DATE_EPOCH` set. The published SHA-256 therefore identifies the
+exact attached artifact rather than a rebuild; the release workflow uploads
+that artifact and its checksum together.
 
 ## Restoring an earlier image
 

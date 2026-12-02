@@ -57,7 +57,9 @@ jobs:
           cat SHA256SUMS
 
       # Same gates as CI; the published live disc is the validated candidate,
-      # never a rebuilt-after-testing copy.
+      # never a rebuilt-after-testing copy. The live ISO is not byte-reproducible
+      # across runs (xorriso records staged file timestamps), so its checksum
+      # describes the attached artifact, which is uploaded below.
       - name: Build, gate and publish the live disc
         run: |
           python3 tools/live_iso.py publish --clean
