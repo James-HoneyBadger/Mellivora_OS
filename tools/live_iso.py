@@ -603,6 +603,8 @@ def publish(*, clean: bool, keep: int, capacity: bool) -> int:
         shutil.move(str(candidate), stored_iso)
         archive.unlink(missing_ok=True)
 
+        retained = _retain_previous_published(PUBLISHED_ISO, previous_sha, generation)
+
         # Copy into place, verify, then atomically replace the published file.
         staging = ROOT / (".mellivora-live.iso.tmp-%d" % os.getpid())
         shutil.copyfile(stored_iso, staging)
@@ -640,6 +642,7 @@ def publish(*, clean: bool, keep: int, capacity: bool) -> int:
             "qualified": True,
             "previous_published_sha256": previous_sha,
             "previous_generation": (previous or {}).get("generation"),
+            "retained_previous_generation": retained,
             "started_utc": started,
             "finished_utc": utcnow(),
         }
@@ -661,6 +664,41 @@ def publish(*, clean: bool, keep: int, capacity: bool) -> int:
         say("  manifest    %s" % PUBLISHED_MANIFEST.relative_to(ROOT))
         say("  gates       %s" % ", ".join(g["name"] for g in tests))
         return EXIT_OK
+
+
+def _retain_previous_published(published: Path, published_sha: str, stamp: str) -> str | None:
+    """Keep a published image that no generation owns (e.g. a hand-built disc).
+
+    A validated image is already stored inside its own generation, so this is
+    a no-op there. On the first automated publication the image being replaced
+    may be one a maintainer built by hand; it is copied aside rather than
+    dropped, so "the previous image" survives its first replacement.
+    """
+    if not published.is_file() or not published_sha:
+        return None
+    for candidate in GENERATIONS.glob("*/mellivora-live.iso"):
+        if sha256_file(candidate) == published_sha:
+            return None
+    dest = GENERATIONS / ("%s-legacy-%s" % (stamp, published_sha[:12]))
+    dest.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(published, dest / "mellivora-live.iso")
+    if sha256_file(dest / "mellivora-live.iso") != published_sha:
+        raise LifecycleError("could not preserve the previous published image", EXIT_STALE)
+    (dest / "SHA256SUMS").write_text(
+        "%s  mellivora-live.iso\n" % published_sha, encoding="utf-8"
+    )
+    _write_json_atomic(
+        dest / "manifest.json",
+        {
+            "schema": MANIFEST_SCHEMA,
+            "generation": dest.name,
+            "role": "preserved pre-publication image",
+            "iso": {"sha256": published_sha, "size_bytes": (dest / "mellivora-live.iso").stat().st_size},
+            "note": "Copied aside because no validated generation contained these bytes.",
+            "preserved_utc": utcnow(),
+        },
+    )
+    return dest.name
 
 
 def _prune_generations(keep: int) -> None:

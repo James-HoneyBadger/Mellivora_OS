@@ -246,6 +246,9 @@ def test_success_promotes_and_keeps_history() -> None:
         extra = generations / "20250101T000000Z-ccc"
         extra.mkdir(parents=True)
         (extra / "mellivora-live.iso").write_bytes(b"oldest")
+        # The image being replaced was built by hand, so no generation owns it.
+        kw["PUBLISHED_ISO"].write_bytes(b"hand-built")
+        hand_built = sha(kw["PUBLISHED_ISO"])
 
         injected = {
             "build_candidate": _fake_build(tmp),
@@ -268,10 +271,17 @@ def test_success_promotes_and_keeps_history() -> None:
         kept = sorted(p.name for p in generations.iterdir() if p.is_dir())
         check("the new generation is stored with its manifest and checksum",
               any((generations / name / "manifest.json").is_file() and
-                  (generations / name / "SHA256SUMS").is_file() for name in kept), repr(kept))
+                  (generations / name / "SHA256SUMS").is_file()
+                  for name in kept if name == manifest["generation"]), repr(kept))
         check("older generations are pruned to --keep", len(kept) == 3, repr(kept))
-        check("the oldest generation is the one dropped",
-              "20250101T000000Z-ccc" not in kept, repr(kept))
+        legacy = [name for name in kept if "-legacy-" in name]
+        check("a hand-built image with no generation is preserved before replacement",
+              len(legacy) == 1 and
+              (generations / legacy[0] / "mellivora-live.iso").read_bytes() == b"hand-built",
+              repr(kept))
+        check("the manifest names the preserved previous image",
+              manifest["retained_previous_generation"] == (legacy[0] if legacy else None)
+              and manifest["previous_published_sha256"] == hand_built)
         check("no temporary staging file is left behind",
               not [p for p in tmp.iterdir() if p.name.startswith(".mellivora-live.iso.tmp")])
 

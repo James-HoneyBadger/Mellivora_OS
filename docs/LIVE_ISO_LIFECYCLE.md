@@ -48,7 +48,10 @@ mechanical and auditable.
 9. **History.** Every published image is kept, with its manifest and gate logs,
    under `.build/live-iso/generations/<UTC stamp>-<fingerprint prefix>/`. The
    previous validated image therefore survives a later failed build, and
-   `--keep` bounds how many generations remain.
+   `--keep` bounds how many generations remain. An image already at the
+   published path that no generation owns - a disc built by hand with
+   `make live` before the first automated run - is copied aside into a
+   `<stamp>-legacy-<hash>` generation instead of being overwritten silently.
 
 ## Commands
 
