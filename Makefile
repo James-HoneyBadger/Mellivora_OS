@@ -60,7 +60,7 @@ STAGE2_SRC = stage2.asm
 KERNEL_SRC = kernel.asm
 # Extra NASM defines for the kernel. They are appended to both assembly passes
 # (the measuring pass and the final pass), so a debug build measures and links
-# the same image it boots - see the sanitize target.
+# the same image it boots.
 KERNEL_DEFINES ?=
 
 # QEMU settings
@@ -132,7 +132,10 @@ ISO_DOCS = docs/INSTALL.md docs/USER_GUIDE.md docs/PROGRAMMING_GUIDE.md \
 # Populate script
 POPULATE = python3 populate.py
 
-.PHONY: check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
+# Developer checks may skip unavailable emulators; release/CI gates must not.
+CHECK_ALLOW_SKIP ?= 1
+
+.PHONY: check-strict check-clean check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
 
 all: $(IMAGE)
 
@@ -755,15 +758,15 @@ test-iso: iso
 	@python3 tests/test_iso.py --end-to-end
 
 # Headless QEMU boot smoke test: asserts the kernel reaches the shell prompt and
-# reported no CPU exceptions on COM1. BOOT_ALLOW_SKIP=1 keeps 'make check'
-# usable on hosts without QEMU; CI runs tests/test_boot.sh directly (strict).
+# reported no CPU exceptions on COM1. Local checks may skip a missing QEMU;
+# check-strict and CI explicitly disallow that.
 check-boot: $(POPULATE_STAMP)
-	@BOOT_ALLOW_SKIP=1 bash tests/test_boot.sh $(IMAGE)
+	@BOOT_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_boot.sh $(IMAGE)
 
 # Runtime regression matrix: foreground/background programs, fork+exec,
 # syscall validation and networking, all driven over COM1 in QEMU.
 check-runtime: $(POPULATE_STAMP)
-	@RUNTIME_ALLOW_SKIP=1 bash tests/test_runtime.sh $(IMAGE)
+	@RUNTIME_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_runtime.sh $(IMAGE)
 
 # The M7 exit criterion on two machines: a virtual Ethernet segment joins two
 # QEMU guests running the same image through -snapshot overlays, and one shares
@@ -771,7 +774,7 @@ check-runtime: $(POPULATE_STAMP)
 # other machine and starts a service there. The loopback share cases in
 # check-runtime prove the protocol; this proves it survives leaving a NIC.
 check-twovm: $(POPULATE_STAMP)
-	@TWOVM_ALLOW_SKIP=1 bash tests/test_two_vms.sh $(IMAGE)
+	@TWOVM_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_two_vms.sh $(IMAGE)
 
 # NETWORK.md section 9 item 2: 1 000 000 malformed frames, and the stack neither
 # panics nor loses a valid connection. tools/packet_fuzz.py generated the frames
@@ -781,7 +784,7 @@ check-twovm: $(POPULATE_STAMP)
 # Not part of `check` yet: the item it gates is open, and NETWORK.md section 9
 # item 2 says where it stops. It belongs in `check` the day it passes.
 check-fuzz: $(POPULATE_STAMP)
-	@FUZZ_ALLOW_SKIP=1 bash tests/test_packet_fuzz.sh $(IMAGE)
+	@FUZZ_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_packet_fuzz.sh $(IMAGE)
 
 # The HBX loader gate: the images that must load, every refusal in EXEC.md
 # section 8, and the flat path that must keep working (§10 item 2).
@@ -790,28 +793,28 @@ check-fuzz: $(POPULATE_STAMP)
 # asserts exactly what the stack claims - including that it does not claim a
 # device when the ports are empty.
 check-usb: $(POPULATE_STAMP)
-	@USB_ALLOW_SKIP=1 bash tests/test_usb.sh $(IMAGE)
+	@USB_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_usb.sh $(IMAGE)
 
 # Alternate data streams: written, read, hidden from listings, and carried by
 # delete and rename with the file they belong to. The gate ends with the
 # offline checker on the image the run left behind.
 check-streams: $(POPULATE_STAMP) tools/fsck_hbfs.py
-	@STREAM_ALLOW_SKIP=1 bash tests/test_streams.sh $(IMAGE)
+	@STREAM_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_streams.sh $(IMAGE)
 
 check-compress: $(POPULATE_STAMP) tools/fsck_hbfs.py
-	@COMPRESS_ALLOW_SKIP=1 bash tests/test_compress.sh $(IMAGE)
+	@COMPRESS_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_compress.sh $(IMAGE)
 
 check-volume: $(POPULATE_STAMP) tools/fsck_hbfs.py
-	@VOLUME_ALLOW_SKIP=1 bash tests/test_volume.sh $(IMAGE)
+	@VOLUME_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_volume.sh $(IMAGE)
 
 check-acl: $(POPULATE_STAMP) tools/fsck_hbfs.py
-	@ACL_ALLOW_SKIP=1 bash tests/test_acl.sh $(IMAGE)
+	@ACL_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_acl.sh $(IMAGE)
 
 check-snapshot: $(POPULATE_STAMP) tools/fsck_hbfs.py
-	@SNAPSHOT_ALLOW_SKIP=1 bash tests/test_snapshot.sh $(IMAGE)
+	@SNAPSHOT_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_snapshot.sh $(IMAGE)
 
 check-loader: $(POPULATE_STAMP)
-	@LOADER_ALLOW_SKIP=1 bash tests/test_loader.sh $(IMAGE)
+	@LOADER_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_loader.sh $(IMAGE)
 
 # The volume-encryption gate: format a *copy* with AES-256-XTS, prove the file
 # is ciphertext on the raw image, then prove a reboot without the key refuses
@@ -819,7 +822,7 @@ check-loader: $(POPULATE_STAMP)
 # file back. It copies the image because `crypt format` destroys the volume it
 # is given; running it in place once tombstoned every program in the image.
 check-crypt: $(POPULATE_STAMP)
-	@CRYPT_ALLOW_SKIP=1 bash tests/test_crypt.sh $(IMAGE)
+	@CRYPT_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_crypt.sh $(IMAGE)
 
 # P1 exit gate: a 100 MB heap workload. Twenty 5 MB demand-zero blocks are
 # written page by page, read back, freed and re-checked, which needs most of a
@@ -827,16 +830,18 @@ check-crypt: $(POPULATE_STAMP)
 check-heap: $(POPULATE_STAMP)
 	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
 	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
-		echo "  SKIP  heap workload: no QEMU found"; \
+		if [ "$(CHECK_ALLOW_SKIP)" = "1" ]; then \
+			echo "  SKIP  heap workload: no QEMU found"; \
+		else echo "  FAIL  heap workload: no QEMU found" >&2; exit 1; fi; \
 	else \
 		python3 tools/qemu_drive.py $(IMAGE) "heapbig" --timeout 180 \
-			--expect HEAPBIG_OK --reject "CPU EXCEPTION|HEAPBIG_FAIL"; \
+			--expect HEAPBIG_OK --reject "CPU EXCEPTION" --reject HEAPBIG_FAIL; \
 	fi
 
 # Burrows desktop: boots into VBE graphics, launches apps, and checks that the
 # desktop survives Alt+Tab, workspace switches and Exit Desktop.
 check-desktop: $(POPULATE_STAMP)
-	@DESKTOP_ALLOW_SKIP=1 python3 tests/test_desktop.py $(IMAGE)
+	@DESKTOP_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_desktop.py $(IMAGE)
 
 # Host-side HBFS validator: superblock, bitmap, directory tree, xattrs, journal.
 fsck: $(POPULATE_STAMP) tools/fsck_hbfs.py
@@ -849,14 +854,14 @@ CRASH_ITERS ?= 5
 # The durability gate: a handful of crash points on every build, and the same
 # harness with a much larger count for the wave's exit test.
 check-durability: $(POPULATE_STAMP) tools/crash_inject.py tools/fsck_hbfs.py
-	@CRASH_ALLOW_SKIP=1 bash tests/test_powercut.sh $(IMAGE)
+	@CRASH_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_powercut.sh $(IMAGE)
 
 # CONFIG.md section 10 item 1: crash the machine through a multi-value Sett
 # commit and require the store to be wholly old or wholly new. The judge runs in
 # the guest after the reboot, because the guest is what knows what the store
 # holds; the harness only checks which of the allowed words it said.
 check-sett-crash: $(POPULATE_STAMP) tools/crash_inject.py tools/qemu_drive.py
-	@CRASH_ALLOW_SKIP=1 bash tests/test_sett_crash.sh $(IMAGE)
+	@CRASH_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_sett_crash.sh $(IMAGE)
 
 # A deliberately corrupted volume, repaired from the shell, then checked again
 # by the offline tool. This is M3's recovery-console exit criterion as a gate.
@@ -913,7 +918,7 @@ check-parity-update:
 # only way the baseline moves. GUEST_ALLOW_SKIP=1 keeps `make check` usable on a
 # host without QEMU.
 check-perf:
-	@GUEST_ALLOW_SKIP=1 bash tests/bench_guest.sh
+	@GUEST_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/bench_guest.sh
 
 check-perf-update:
 	@bash tests/bench_guest.sh --update
@@ -922,7 +927,7 @@ check-perf-update:
 # with the machine required to still answer afterwards. `make soak` with
 # SOAK_MINUTES set is the real thing - the gate form runs for a minute.
 check-smp:
-	@SOAK_MINUTES=1 SOAK_ALLOW_SKIP=1 bash tests/soak.sh
+	@SOAK_MINUTES=1 SOAK_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/soak.sh
 
 soak:
 	@SOAK_MINUTES=$${SOAK_MINUTES:-1} bash tests/soak.sh
@@ -1083,14 +1088,20 @@ validate-manifest-coverage:
 check-samples:
 	@python3 tools/check_samples.py
 
-# Debug-bounds regression build. The define currently has no effect until
-# kernel sources use %ifdef KERNEL_DEBUG_BOUNDS; this target is not a sanitizer.
-sanitize:
-	@echo "=== Debug-bounds regression (KERNEL_DEBUG_BOUNDS=1; not a sanitizer) ==="
+# Do not advertise instrumentation that does not exist. Keep the old
+# target as an explicit compatibility alias, not a sanitizer claim.
+check-strict:
+	$(MAKE) -j1 check CHECK_ALLOW_SKIP=0
+
+check-clean:
+	@echo "=== Clean regression build (no extra bounds instrumentation) ==="
 	$(MAKE) clean
-	$(MAKE) full KERNEL_DEFINES=-DKERNEL_DEBUG_BOUNDS=1
-	$(MAKE) check KERNEL_DEFINES=-DKERNEL_DEBUG_BOUNDS=1
-	@echo "=== Debug-bounds regression complete ==="
+	$(MAKE) -j1 check CHECK_ALLOW_SKIP=$(CHECK_ALLOW_SKIP)
+	@echo "=== Clean regression complete ==="
+
+sanitize:
+	@echo "sanitize is a legacy alias for check-clean; no sanitizer is enabled"
+	$(MAKE) check-clean CHECK_ALLOW_SKIP=$(CHECK_ALLOW_SKIP)
 
 # Show component sizes
 sizes: $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN)

@@ -477,7 +477,9 @@ Mellivora_OS/
 | `make iso-verify` | Validate the disc's El Torito record and payload |
 | `make iso-check` | Check the disc's structure without booting it |
 | `make test-iso` | Install the disc onto a blank disk in QEMU and boot it |
-| `make sanitize` | Clean-build with bounds instrumentation and run regressions |
+| `make check-strict` | Run regressions without emulator skips |
+| `make check-clean` | Clean rebuild and regressions; no extra bounds instrumentation |
+| `make sanitize` | Legacy alias for clean regression, not a sanitizer |
 | `make bench` | Measure build and validation stages (host time) |
 | `make bench-check` | Compare build-time measurements with the baseline |
 | `make check-perf` | Measure the guest: syscall, yield, fork+exec+wait in TSC cycles, plus the boot footprint |

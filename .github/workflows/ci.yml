@@ -131,10 +131,10 @@ jobs:
             --expect "No background jobs"
 
       - name: 100 MB heap workload (P1 exit gate)
-        run: make check-heap
+        run: make check-heap CHECK_ALLOW_SKIP=0
 
       - name: Run test suite
-        run: make check
+        run: make check-strict
 
       - name: Upload disk image artifact
         if: success()

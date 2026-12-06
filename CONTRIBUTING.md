@@ -109,7 +109,9 @@ modifying any code in `programs/`.
 | `make run` | Launch the built image in QEMU |
 | `make debug` | QEMU with monitor on stdio and interrupt/reset logging |
 | `make check` | Run build, contract, host-side, and QEMU regression checks |
-| `make sanitize` | Build with `KERNEL_DEBUG_BOUNDS=1` and run regressions; not a sanitizer |
+| `make check-strict` | Regression suite with emulator skips disabled |
+| `make check-clean` | Clean regression build; no additional bounds instrumentation |
+| `make sanitize` | Legacy alias for check-clean |
 | `make iso` | Create `mellivora.iso` bootable installer |
 | `make clean` | Remove all build artifacts |
 | `make sizes` | Print component sizes |
@@ -338,19 +340,20 @@ RUNTIME_ONLY="quota refuses a write" tests/test_runtime.sh
 ```
 
 `RUNTIME_ONLY` is an extended regular expression matched against the case name,
-and it applies to every case runner in the file. Only one QEMU may have the
-image open at a time: a second guest is refused its disk writes and both runs
-report nonsense, so do not run a narrowed case while a full matrix is going.
+and it applies to every case runner in the file. Each invocation creates a
+private writable disk copy. Keep the source image stable throughout the run.
 
-### Bounds-check build
+### Clean and strict regression builds
 
 ```bash
-make sanitize
+make check-strict
+make check-clean CHECK_ALLOW_SKIP=0
 ```
 
-Rebuilds with `KERNEL_DEBUG_BOUNDS=1` and runs the regression suite. The define
-does not currently enable additional checks unless a kernel source explicitly
-uses it, so this target is not a substitute for a memory sanitizer.
+Use a disposable checkout for the clean build; it removes generated disks.
+The legacy `make sanitize` target aliases the clean build. No additional
+bounds instrumentation is currently implemented. CI disables missing-emulator
+skips; local development can still use the permissive default.
 
 ### Manual testing in QEMU
 
