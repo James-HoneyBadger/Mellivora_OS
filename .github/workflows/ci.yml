@@ -168,7 +168,7 @@ jobs:
       - name: Check the disc's structure
         run: python3 tests/test_iso.py
 
-      - name: Verify cancellation and undersized target leave disks unchanged
+      - name: Verify cancellation, disk selection and untouched sectors
         run: python3 tests/test_installer_cancel.py mellivora.iso
 
       - name: Install the disc onto a blank disk and boot it
