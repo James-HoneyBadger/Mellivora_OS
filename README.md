@@ -263,7 +263,7 @@ works — `make check-toolchain` runs a probe and reports which one is used.
 ### Build & Run
 
 ```bash
-git clone https://github.com/James-HoneyBadger/MellivoraOS.git
+git clone https://github.com/James-HoneyBadger/Mellivora_OS.git
 cd Mellivora_OS
 make full      # Build everything
 make run       # Launch in QEMU
@@ -548,3 +548,5 @@ Copyright (c) 2026 Honey Badger Universe LLC
 ## Licensing transition
 
 Future first-party development is licensed under GNU GPL version 3 only (GPL-3.0-only), subject to applicable copyright and third-party rights. See [LICENSE](LICENSE). Previously granted MIT permissions remain valid; see [LICENSE-MIT-LEGACY](LICENSE-MIT-LEGACY). Existing third-party notices and licenses remain in effect. Historical releases retain their original licensing. The dependency and contribution audit for the next GPL release is pending.
+
+Part of the [Honey Badger Universe workshop](https://github.com/James-HoneyBadger/James-HoneyBadger#philosophy--open-source-commitment). Built for curiosity; shared for anyone interested.
