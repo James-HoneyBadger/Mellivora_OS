@@ -262,33 +262,50 @@ if [ -n "$CONTROL" ]; then
     echo "  candidate image: $IMAGE"
     echo "  control image:   $CONTROL"
 
+    sys_ratios=() yld_ratios=() spn_ratios=()
     cand_sys=() cand_yld=() cand_spn=()
     ctrl_sys=() ctrl_yld=() ctrl_spn=()
     free_boot="" free_now="" ticks_slept="" cycles_per_tick=""
     for run in $(seq 1 "$GUEST_RUNS_AB"); do
         line="$(measure_one "$IMAGE" "candidate run $run")"
-        cand_sys+=("$(pick "$line" syscall)")
-        cand_yld+=("$(pick "$line" yield)")
-        cand_spn+=("$(pick "$line" spawn)")
+        c_sys="$(pick "$line" syscall)"
+        c_yld="$(pick "$line" yield)"
+        c_spn="$(pick "$line" spawn)"
+        cand_sys+=("$c_sys"); cand_yld+=("$c_yld"); cand_spn+=("$c_spn")
         [ -z "$free_boot" ] && free_boot="$(pick "$line" free_boot)"
         free_now="$(pick "$line" free_now)"
         [ -z "$ticks_slept" ] && ticks_slept="$(pick "$line" ticks)"
         [ -z "$cycles_per_tick" ] && cycles_per_tick="$(pick "$line" cpt)"
 
         line="$(measure_one "$CONTROL" "control run $run")"
-        ctrl_sys+=("$(pick "$line" syscall)")
-        ctrl_yld+=("$(pick "$line" yield)")
-        ctrl_spn+=("$(pick "$line" spawn)")
+        k_sys="$(pick "$line" syscall)"
+        k_yld="$(pick "$line" yield)"
+        k_spn="$(pick "$line" spawn)"
+        ctrl_sys+=("$k_sys"); ctrl_yld+=("$k_yld"); ctrl_spn+=("$k_spn")
+
+        # Pair the two adjacent boots: a slow host drags both sides down
+        # together, so the per-pair ratio is what the gate compares. A real
+        # regression lifts every pair; host noise scatters around 1000.
+        if [ "${k_sys:-0}" -le 0 ] || [ "${k_yld:-0}" -le 0 ] || [ "${k_spn:-0}" -le 0 ]; then
+            fail "guest benchmark: control metrics are not positive (see $OUT)"
+        fi
+        sys_ratios+=("$(( c_sys * 1000 / k_sys ))")
+        yld_ratios+=("$(( c_yld * 1000 / k_yld ))")
+        spn_ratios+=("$(( c_spn * 1000 / k_spn ))")
     done
 
     syscall_cyc="$(median "${cand_sys[@]}")"
     yield_cyc="$(median "${cand_yld[@]}")"
     spawn_cyc="$(median "${cand_spn[@]}")"
-    runs_done="${#cand_sys[@]}"
-
     ctrl_syscall="$(median "${ctrl_sys[@]}")"
     ctrl_yield="$(median "${ctrl_yld[@]}")"
     ctrl_spawn="$(median "${ctrl_spn[@]}")"
+    runs_done="${#cand_sys[@]}"
+
+    # Gate on the median per-pair ratio (1000 = parity).
+    syscall_ratio="$(median "${sys_ratios[@]}")"
+    yield_ratio="$(median "${yld_ratios[@]}")"
+    spawn_ratio="$(median "${spn_ratios[@]}")"
 
     for name in ticks_slept syscall_cyc yield_cyc spawn_cyc free_boot free_now cycles_per_tick; do
         eval "v=\$$name"
@@ -299,7 +316,7 @@ if [ -n "$CONTROL" ]; then
         [ -n "$v" ] || fail "guest benchmark: control PERF output is missing ${pair##*:} (see $OUT)"
     done
 
-    echo "  samples:         $runs_done per image (medians are compared)"
+    echo "  samples:         $runs_done pairs (median per-pair ratio is compared)"
 else
     # ---- baseline mode ---------------------------------------------------
     echo "  guest benchmark: profile $MV_PROFILE, ${MEM_MB} MB"
@@ -390,10 +407,13 @@ compare_value() {
 }
 
 if [ -n "$CONTROL" ]; then
-    echo "  A/B comparison against control image"
-    compare_value "syscall cycles" "$syscall_cyc" "$ctrl_syscall" "control" "$TOL_SYSCALL"
-    compare_value "yield cycles" "$yield_cyc" "$ctrl_yield" "control" "$TOL_YIELD"
-    compare_value "fork+exec+wait cycles" "$spawn_cyc" "$ctrl_spawn" "control" "$TOL_SPAWN"
+    echo "  A/B comparison against control image (median per-pair ratio, 1000 = parity)"
+    printf '  %-34s candidate %s vs control %s cycles\n' "median syscall" "$syscall_cyc" "$ctrl_syscall"
+    printf '  %-34s candidate %s vs control %s cycles\n' "median yield" "$yield_cyc" "$ctrl_yield"
+    printf '  %-34s candidate %s vs control %s cycles\n' "median fork+exec+wait" "$spawn_cyc" "$ctrl_spawn"
+    compare_value "syscall cycles ratio" "$syscall_ratio" "1000" "control" "$TOL_SYSCALL"
+    compare_value "yield cycles ratio" "$yield_ratio" "1000" "control" "$TOL_YIELD"
+    compare_value "fork+exec+wait ratio" "$spawn_ratio" "1000" "control" "$TOL_SPAWN"
 
     if [ "$failures" -ne 0 ]; then
         fail "guest benchmark: $failures metric(s) regressed against the control image"
