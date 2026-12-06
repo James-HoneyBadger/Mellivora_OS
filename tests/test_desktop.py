@@ -132,7 +132,10 @@ class Desktop:
 
 
 def main():
-    qemu = qd.find_qemu()
+    try:
+        qemu = qd.find_qemu()
+    except SystemExit:
+        qemu = None
     if not qemu:
         if ALLOW_SKIP:
             print("  SKIP  desktop tests: no QEMU found on this host")
