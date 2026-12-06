@@ -59,14 +59,18 @@ def region_digest(image: Path) -> str:
     return h.hexdigest()
 
 
-def qemu_drive(image: Path, *commands: str) -> dict:
+def qemu_drive(image: Path, *commands: str, wait: int = 15) -> dict:
     args = [sys.executable, str(ROOT / "tools" / "qemu_drive.py"),
-            str(image), *commands, "--wait", "15", "--json"]
+            str(image), *commands, "--wait", str(wait), "--json"]
     proc = subprocess.run(args, capture_output=True, text=True, timeout=300)
     try:
-        return json.loads(proc.stdout[proc.stdout.index("{"):])
+        result = json.loads(proc.stdout[proc.stdout.index("{"):])
     except (ValueError, json.JSONDecodeError):
-        return {"ok": False, "screen": "", "raw": proc.stdout[-400:]}
+        return {"ok": False, "screen": "", "raw": proc.stdout[-400:],
+                "stderr": proc.stderr[-400:]}
+    # Never turn a nonzero driver exit into a successful guest assertion.
+    result["ok"] = proc.returncode == 0 and result.get("ok") is True
+    return result
 
 
 def build_image(directory: Path) -> Path:
@@ -132,9 +136,18 @@ def check_extent_creation(work: Path) -> None:
         fs.add_file("h%03d" % i, b"x", ftype=populate.FTYPE_TEXT)
     fs.finalize()
 
-    screen = qemu_drive(image, "fragmake", "--expect", "FRAG_OK").get("screen", "")
+    # The guest deletes hundreds of entries and then compares all 8192
+    # bytes it wrote. Give this metadata-heavy case its own bounded wait.
+    # The driver checks the marker after the command on screen OR serial,
+    # and rejects kernel faults. Do not recheck only a stale screen snapshot.
+    result = qemu_drive(image, "fragmake", "--expect", "FRAG_OK",
+                        "--reject", "FRAG_FAIL", wait=90)
+    detail = {key: result.get(key) for key in
+              ("failure", "fault", "missing_expect", "rejected", "raw", "stderr")}
+    detail["serial_tail"] = result.get("serial", "")[-600:]
+    detail["screen_tail"] = result.get("screen", "")[-400:]
     check("a file with no contiguous run is created as an extent",
-          "FRAG_OK" in screen, screen[-200:])
+          result["ok"], repr(detail))
 
     fsck = subprocess.run([sys.executable, str(ROOT / "tools" / "fsck_hbfs.py"),
                            str(image), "--complain"],
