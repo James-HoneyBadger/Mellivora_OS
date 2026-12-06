@@ -52,6 +52,29 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from machine_profiles import qemu_args as machine_args  # noqa: E402
 
+
+def copy_disk(source: str, dest: str) -> None:
+    """Copy a raw disk image cheaply without assuming a GNU host.
+
+    Reflink/sparse copying avoids materialising the whole 2 GB raw file where
+    the host supports it; a plain copy is the portable fallback.
+    """
+    if sys.platform == "darwin":
+        try:
+            subprocess.run(["cp", "-c", source, dest], check=True)
+            return
+        except (subprocess.CalledProcessError, OSError):
+            pass
+    else:
+        try:
+            subprocess.run(
+                ["cp", "--reflink=auto", "--sparse=always", source, dest],
+                check=True)
+            return
+        except (subprocess.CalledProcessError, OSError):
+            pass
+    shutil.copyfile(source, dest)
+
 BOOT_MARKER = "MELLIVORA_BOOT_OK"
 QEMU_CANDIDATES = (
     "qemu-system-x86_64",
@@ -219,7 +242,7 @@ def _crash_once(qemu: str, image: str, command: str, kill_ms: float,
     copy = os.path.join(tmpdir, "crash.img")
     # A raw copy: QEMU opens it writethrough, so a completed ATA write is in the
     # host page cache and survives SIGKILL. Sparse-aware to keep it cheap.
-    subprocess.run(["cp", "--sparse=always", image, copy], check=True)
+    copy_disk(image, copy)
 
     proc, ser, boot_notes = boot_to_shell(qemu, copy, tmpdir, "run")
     notes.extend(boot_notes)

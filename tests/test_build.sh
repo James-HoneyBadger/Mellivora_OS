@@ -68,8 +68,9 @@ check "stage2.bin <= 16384 bytes (32 sectors)" "[[ ${STAGE2_SIZE:-0} -le 16384 ]
 
 KERNEL_SIZE=$(file_sz kernel.bin)
 check "kernel.bin exists"       "[[ ${KERNEL_SIZE:-0} -gt 0 ]]"
-# Must stay below the current stage2/hbfs guardrail (4062 sectors ≈ 2 MB).
-check "kernel.bin <= 2 MB"      "[[ ${KERNEL_SIZE:-0} -le 2097152 ]]"
+# The kernel image occupies the 4 MB window KERNEL_BASE..PROGRAM_BASE
+# (8192 sectors, guarded by the kernel_sectors.inc rule in the Makefile).
+check "kernel.bin <= 4 MB"      "[[ ${KERNEL_SIZE:-0} -le 4194304 ]]"
 check "kernel.bin > 100 KB"     "[[ ${KERNEL_SIZE:-0} -ge 102400 ]]"
 
 IMG_SIZE=$(file_sz "$IMG")
@@ -152,7 +153,6 @@ echo ""
 # ---------- Filesystem persistence across full rebuild ----------
 echo "[Filesystem persistence]"
 PERSIST_OK=$(python3 - "$RD_LBA" "$DATA_LBA" <<'PY' | tail -1
-import struct
 import subprocess
 import sys
 from populate import FSImage, FTYPE_TEXT
@@ -168,26 +168,14 @@ fs.finalize()
 subprocess.run(['make', 'full'], stdout=subprocess.DEVNULL,
                stderr=subprocess.DEVNULL, check=True)
 
-with open('mellivora.img', 'rb') as f:
-    f.seek(root_lba * 512)
-    root = f.read(32 * 4096)
-
-bin_start = None
-for i in range(len(root) // 288):
-    off = i * 288
-    if root[off + 253] == 2 and root[off:off + 3] == b'bin':
-        bin_start = struct.unpack_from('<I', root, off + 260)[0]
-        break
-
-if bin_start is None:
-    print('no')
-    raise SystemExit(0)
-
-with open('mellivora.img', 'rb') as f:
-    f.seek((data_lba + bin_start * 8) * 512)
-    data = f.read(16 * 4096)
-
-print('yes' if marker.encode('ascii') + b'\x00' in data else 'no')
+# Use the same loader populate.py uses rather than hand-decoding the raw
+# directory: it reads the whole 32-block subdirectory, where a marker added
+# after the managed programs lands past the first 16 blocks.
+fs = FSImage('mellivora.img')
+fs.create_subdir('bin')
+data = fs.subdirs.get('bin', {}).get('data', b'')
+found = marker.encode('ascii') + b'\x00' in data
+print('yes' if found else 'no')
 PY
 )
 check "Guest-created files survive make full" "[[ '$PERSIST_OK' == 'yes' ]]"
