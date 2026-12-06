@@ -1,6 +1,6 @@
 <p align="center"><img src="hb-classic-banner.svg" alt="Mellivora OS — A bare-metal hobby operating system; Honey Badger Universe LLC" width="960"></p>
 
-# Mellivora OS
+# Mellivora/OS
 
 *Honey Badger Universe LLC*
 
@@ -10,6 +10,8 @@
 
 Mellivora OS is a from-scratch hobby OS that boots on real x86 hardware or in QEMU. It includes a custom HBFS v3/v4 filesystem with permissions and xattr, ring 3 user-mode execution, a DOS-inspired interactive shell with POSIX features, 210 syscalls, priority-based preemptive scheduling with per-task fd isolation, POSIX signals with a W^X trampoline, a VFS abstraction layer, AHCI SATA and Intel e1000 NIC drivers, a GDB remote stub,
 compositor surface IPC, an in-OS Tiny C Compiler, a package manager, hundreds of userland programs, and bundled NASM, C, Perl, and BASIC samples.
+
+> **Current focus:** reliability, installation, desktop usability and maintainability. See the [consolidation and polish plan](docs/POLISH_PLAN.md) for the next engineering gates.
 
 > New to the project? Start with the [Installation Guide](docs/INSTALL.md), then try the [Tutorial](docs/TUTORIAL.md) or browse the [Technical Reference](docs/TECHNICAL_REFERENCE.md).
 
