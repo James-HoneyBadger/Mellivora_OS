@@ -2,6 +2,7 @@
  * Compile: tcc word_stats.c word_stats
  */
 
+int putchar(int ch);
 int is_space(int ch) {
     return ch == 32 || ch == 9 || ch == 10 || ch == 13;
 }
