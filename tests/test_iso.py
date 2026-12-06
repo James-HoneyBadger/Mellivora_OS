@@ -110,7 +110,7 @@ def check_structure(iso: Path, image: Path) -> None:
             lba, size = boot
             payload = read_extent(f, lba, size)
             check("boot image is at least the 2 KB stub + payload", size >= 66 * 1024, f"{size} bytes")
-            check("boot image carries the installer payload", b"Mellivora OS installer" in payload)
+            check("boot image carries the installer payload", b"Mellivora/OS installer" in payload)
             check("boot image carries the image name", b"MELLIVORA.IMG" in payload)
 
         found = iso9660_find(f, "MELLIVORA.IMG")

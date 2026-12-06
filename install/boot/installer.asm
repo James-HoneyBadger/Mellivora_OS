@@ -68,7 +68,7 @@ start:
         mov ah, 0x00
         int 0x16
         cmp al, 27                      ; Esc quits
-        je .halt
+        je .cancel
         cmp al, '1'
         jb .ask_key
         movzx ebx, byte [disk_count]
@@ -116,10 +116,11 @@ start:
         call print
         mov di, confirm_buf
         call read_word
+        jc .cancel
         mov si, confirm_buf
         mov di, msg_yes
         call str_ieq
-        jnc .halt
+        jnc .cancel
         call newline
 
         ; ---- Copy, verifying every chunk -------------------------------
@@ -130,6 +131,11 @@ start:
         mov si, msg_verified
         call print
         jmp .done
+
+.cancel:
+        mov si, msg_cancel
+        call print
+        jmp .halt
 
 .copy_failed:
         mov si, msg_err_copy
@@ -493,6 +499,12 @@ list_disks:
         call putchar
         mov si, msg_dot
         call print
+        mov si, msg_drive
+        call print
+        mov al, [disk_num + ebx]
+        call print_hex_byte
+        mov si, msg_target2
+        call print
         mov eax, [disk_mb + ebx*4]
         call print_dec
         mov si, msg_mib_nl
@@ -809,7 +821,7 @@ print_dec:
         pop eax
         ret
 
-; Read a line (terminated by Enter) into ES:DI, at most 8 characters.
+; Read up to 7 printable characters. CF set on Escape or overlong input.
 read_word:
         push ax
         push di
@@ -817,12 +829,18 @@ read_word:
 .rw_key:
         mov ah, 0x00
         int 0x16
+        cmp al, 27
+        je .rw_cancel
         cmp al, 0x0D
         je .rw_done
         cmp al, 0x08
         je .rw_back
+        cmp al, 32
+        jb .rw_key
+        cmp al, 126
+        ja .rw_key
         cmp cx, 7
-        jae .rw_key
+        jae .rw_cancel
         stosb
         inc cx
         call putchar
@@ -843,6 +861,13 @@ read_word:
         mov byte [di], 0
         pop di
         pop ax
+        clc
+        ret
+.rw_cancel:
+        mov byte [di], 0
+        pop di
+        pop ax
+        stc
         ret
 
 ;-----------------------------------------------------------------------
@@ -883,24 +908,29 @@ clear_screen:
 ;=======================================================================
 ; Data
 ;=======================================================================
-msg_banner:   db "Mellivora OS installer", 10
+msg_banner:   db "Mellivora/OS installer", 10
               db "=====================", 10, 10, 0
 msg_find:     db "Looking for MELLIVORA.IMG on the CD...", 10, 0
 msg_found:    db "Found the system image at CD sector ", 0
 msg_found2:   db ", ", 0
 msg_mib:      db " MiB.", 10, 0
-msg_disks:    db 10, "Disks found:", 10, 0
+msg_disks:    db 10, "Disks found (verify drive number and capacity):", 10, 0
+msg_drive:    db "BIOS drive 0x", 0
 msg_dot:      db ". ", 0
 msg_mib_nl:   db " MiB", 10, 0
 msg_no_disk:  db "No BIOS hard disk was found.", 10
               db "Attach a disk (IDE/SATA in legacy mode) and try again.", 10, 0
-msg_ask:      db "Install to which disk? ", 0
+msg_ask:      db "Install to which disk? (Esc cancels) ", 0
 msg_too_small: db 10, "That disk is too small - this image needs ", 0
 msg_mib_only: db " MiB.", 10, 0
 msg_target:   db "Target: BIOS drive 0x", 0
 msg_target2:  db ", ", 0
-msg_mib_erase: db " MiB. EVERYTHING ON IT WILL BE ERASED.", 10, 0
-msg_confirm:  db "Type YES to continue: ", 0
+msg_mib_erase: db " MiB.", 10
+              db "WARNING: Existing partitions and files may be lost.", 10
+              db "This overwrites the start of the selected disk.", 10
+              db "Back up your data. Disconnect disks you want to keep.", 10, 0
+msg_confirm:  db "Type YES to continue (Esc cancels): ", 0
+msg_cancel:   db 10, "Installation cancelled. No target sectors written.", 10, 0
 msg_yes:      db "YES", 0
 msg_copy:     db 10, "Writing the image (one dot per MiB, this takes a few minutes):", 10, 0
 msg_verified: db "Every 32 KiB chunk was read back from the disk and matched.", 10, 0

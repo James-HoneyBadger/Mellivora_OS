@@ -272,7 +272,9 @@ install/tools/run_iso.sh --install  # unattended install, then boot check
 
 `make run-iso` attaches the ISO as a CD-ROM and a blank
 `mellivora-install-target.img` as an IDE disk, which is exactly what the
-installer expects. Pick the disk in the menu, type `YES`, and when it reports
+installer expects. Check the BIOS drive number and capacity, disconnect disks you want to preserve,
+then pick the intended disk in the menu. Review the warning and type `YES` only
+if the target is correct (Escape cancels before any writes). When it reports
 `Installation complete.` boot the target:
 
 ```bash

@@ -209,7 +209,7 @@ gui_desktop_main:
         call vga_reset_color
         ret
 .no_vbe_msg: db "Error: VBE not available", 0x0A, 0
-.notify_welcome: db "Welcome to Mellivora OS!", 0
+.notify_welcome: db "Welcome! F1: apps  F2: terminal  Alt+Tab: switch", 0
 .vbe_ok:
         cmp byte [gui_login_required], 0
         je .login_complete
@@ -10743,7 +10743,7 @@ gui_str_start:      db "Start", 0
 gui_str_am:         db "AM", 0
 gui_str_pm:         db "PM", 0
 gui_str_start_user: db "Burrows", 0
-gui_str_start_banner: db "Mellivora OS", 0
+gui_str_start_banner: db "Mellivora/OS", 0
 gui_str_about:      db "About", 0
 gui_str_clock:      db "Clock", 0
 gui_str_settings:   db "Settings", 0

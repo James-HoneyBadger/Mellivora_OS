@@ -137,7 +137,12 @@ def run_install(iso: str, target: str, display: str = "none",
             screen = mon.screen()
             if "Type YES to continue" in screen:
                 break
+            if "That disk is too small" in screen or "Installer stopped" in screen:
+                return False, screen
             time.sleep(0.5)
+        else:
+            # Never send affirmative input to an unexpected or missing prompt.
+            return False, mon.screen()
         mon.send_text("yes")
         time.sleep(0.4)
         mon.cmd("sendkey ret", 0.3)
