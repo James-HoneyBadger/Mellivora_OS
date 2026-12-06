@@ -4,7 +4,7 @@
 
 *Honey Badger Universe LLC*
 
-![Release](https://img.shields.io/github/v/release/James-HoneyBadger/MellivoraOS?display_name=tag) ![License](https://img.shields.io/github/license/James-HoneyBadger/MellivoraOS) ![Platform](https://img.shields.io/badge/platform-x86%20%7C%20QEMU-blue) ![Language](https://img.shields.io/badge/language-NASM%20%2B%20C-informational)
+![Release](https://img.shields.io/github/v/release/James-HoneyBadger/Mellivora_OS?display_name=tag) ![License](https://img.shields.io/github/license/James-HoneyBadger/Mellivora_OS) ![Platform](https://img.shields.io/badge/platform-x86%20%7C%20QEMU-blue) ![Language](https://img.shields.io/badge/language-NASM%20%2B%20C-informational)
 
 **A bare-metal 32-bit x86 operating system built from NASM assembly and freestanding C.**
 

@@ -15,6 +15,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          # The guest latency gate builds the previous release (v15.1.0) as an
+          # A/B control, so the tag and its tree must be present.
+          fetch-depth: 0
 
       - name: Install build dependencies
         run: |
@@ -82,4 +86,7 @@ jobs:
           retention-days: 30
 
       - name: Run clean build and strict regression suite
-        run: make check-clean CHECK_ALLOW_SKIP=0
+        run: |
+          git worktree add /tmp/mellivora-control v15.1.0
+          make -C /tmp/mellivora-control full
+          make check-clean CHECK_ALLOW_SKIP=0 PERF_CONTROL_IMAGE=/tmp/mellivora-control/mellivora.img
