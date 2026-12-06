@@ -917,8 +917,14 @@ check-parity-update:
 # baseline recorded on the same machine profile. `make check-perf-update` is the
 # only way the baseline moves. GUEST_ALLOW_SKIP=1 keeps `make check` usable on a
 # host without QEMU.
+#
+# With PERF_CONTROL_IMAGE set (CI), the comparison is A/B instead: the candidate
+# and the control image are booted alternately on the same host and emulator and
+# the candidate is gated against the control, so a shared runner's slower
+# emulation cannot read as a kernel regression. This is the portable form; the
+# recorded baseline stays the developer's form on the profile machine.
 check-perf:
-	@GUEST_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/bench_guest.sh
+	@GUEST_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/bench_guest.sh $(if $(PERF_CONTROL_IMAGE),--control $(PERF_CONTROL_IMAGE),)
 
 check-perf-update:
 	@bash tests/bench_guest.sh --update
@@ -1193,7 +1199,7 @@ help:
 	@echo "    make check-launcher-catalog Verify the launcher app table is up to date"
 	@echo "    make validate-permissions Validate app permissions against platform policy"
 	@echo "    make bench        Run build-time benchmark suite"
-	@echo "    make check-perf   Guest latency and footprint against the baseline"
+	@echo "    make check-perf   Guest latency and footprint (baseline, or A/B with PERF_CONTROL_IMAGE)"
 	@echo "    make bench-check  Run host build-time benchmarks, fail on regression"
 	@echo "    make bench-baseline Update benchmark/baseline.txt"
 	@echo "    make bench-trend  Generate benchmark trend summary/json"
