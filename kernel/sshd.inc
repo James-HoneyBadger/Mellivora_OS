@@ -2518,7 +2518,7 @@ ssh_cmd_uname: db "uname"
 ssh_cmd_ver:   db "ver"
 ssh_cmd_help:  db "help"
 ssh_cmd_echo:  db "echo "
-ssh_uname_out: db "Mellivora OS v15.1.0 (x86)", 10
+ssh_uname_out: db "Mellivora OS v15.1.1 (x86)", 10
 ssh_uname_out_len: equ ($ - ssh_uname_out)
 ssh_ver_out:   db "Mellivora v15.1", 10
 ssh_ver_out_len: equ ($ - ssh_ver_out)

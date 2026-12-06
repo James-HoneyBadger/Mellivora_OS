@@ -1,7 +1,7 @@
 {
   "id": "os.mellivora.bcrash",
   "name": "Crash Resilience Demo",
-  "version": "15.1.0",
+  "version": "15.1.1",
   "entry": "bfault",
   "category": "system",
   "description": "Deliberately faults to show the desktop contains application crashes",

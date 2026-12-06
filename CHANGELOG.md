@@ -1,5 +1,17 @@
 # Mellivora OS - Changelog
 
+## v15.1.1 - Installer safety and regression reliability
+
+- Clearer target disk identification, capacity, and destructive-write warning.
+- Escape and explicit refusal cancel without writing the target; undersized
+  disks are refused. Multi-disk tests verify the unselected disk and the
+  unused tail of the selected disk remain unchanged.
+- The automated installer refuses to confirm if the expected prompt is missing.
+- Runtime regressions use private disk copies. Strict CI gates disallow
+  missing-emulator skips and require the complete HBFS extent guest verdict.
+- Burrows welcome notification includes keyboard shortcuts.
+- Consolidation and polish roadmap. No new ABI or filesystem format.
+
 ## v15.1.0 - Native SSH-2 remote access
 
 - Guest-native SSH-2 server: `curve25519-sha256` KEX, `ssh-ed25519` host key

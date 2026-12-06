@@ -1824,8 +1824,8 @@ sys_uname:
         iretd
 .uname_sysname:  db 'Mellivora', 0
 .uname_nodename: db 'mellivora', 0
-.uname_release:  db '15.1.0', 0
-.uname_version:  db 'Mellivora OS v15.1.0 (POSIX)', 0
+.uname_release:  db '15.1.1', 0
+.uname_version:  db 'Mellivora OS v15.1.1 (POSIX)', 0
 .uname_machine:  db 'i686', 0
 
 ;-----------------------------------------------------------------------
