@@ -14,11 +14,10 @@ This record distinguishes four kinds of evidence:
 ## Candidate
 
 - Branch: `release/prep-15.1.1`
-- Candidate commit: `72f10df7f968874f72d2b4c5d8a13be4c61d51b7`
-  (recorded before the final gate run; the exact published SHA is reported
-  after full CI.)
-- Working tree is clean except the uncommitted qualification documents and the
-  two carried-over prompt/handoff files listed below.
+- Candidate commit: `2d768d4` (the exact published SHA is reported after full
+  CI and owner approval).
+- Working tree is clean except the two carried-over workbench files
+  (`RELEASE-HANDOFF.md`, `.github/prompts/`).
 - `v15.1.0` tag: `14de75846e8fee4b709e838aca6201ef9c36e198`
 
 ## 1. Guest latency and footprint gate (the blocking regression)
@@ -56,11 +55,12 @@ The distributions overlap; there is no code regression.
 
 `tests/bench_guest.sh` now supports an A/B control mode (`--control IMG`) that
 boots the candidate and a control image alternately on the same host and
-emulator and compares medians. Host speed and TSC rate cancel out, leaving only
-the kernel delta. The recorded-baseline mode remains the developer form. Both
-modes keep the portable gates (idle footprint < 16 MB, plausible cycle counts,
-~50-tick calibration) and now boot a private disk copy and verify the source
-hash before and after.
+emulator, and gates on the median per-pair ratio (1000 = parity). Pairing each
+candidate boot with the adjacent control boot makes the comparison robust even
+on a busy profile machine, where separate medians can still diverge by 2x. The
+recorded-baseline mode remains the developer form. Both modes keep the portable
+gates (idle footprint < 16 MB, plausible cycle counts, ~50-tick calibration)
+and now boot a private disk copy and verify the source hash before and after.
 
 CI builds `v15.1.0` in a worktree and runs `make check-strict` with
 `PERF_CONTROL_IMAGE` set. The nightly clean regression does the same.
@@ -68,10 +68,10 @@ CI builds `v15.1.0` in a worktree and runs `make check-strict` with
 ### Deliberate-regression validation
 
 A fixture image with a 300-iteration busy loop added to the syscall path is
-rejected by the A/B gate (842 vs 420 cycles); the unmodified candidate passes
-(499 vs 475 syscall, 25026 vs 25410 yield, 47264750 vs 48687875 spawn). The
-old `benchmark/guest-p4.txt` is kept as historical evidence; it is no longer
-the comparison the gate uses.
+rejected by the A/B gate (syscall ratio 2489 against the 1500 limit), while
+yield (1002) and spawn (904) stay accepted; the unmodified candidate passes
+(syscall ratio ~1262). The old `benchmark/guest-p4.txt` is kept as historical
+evidence; it is no longer the comparison the gate uses.
 
 ## 2. BHive directory browser
 
@@ -117,6 +117,21 @@ Qualified on a disposable copy with the source hashed before and after:
 - `make validate-version` — OS v15.1.1, shell v15.0.
 - `make check-samples` — PASS after declaring `putchar` in the canonical C89
   sample (newer clang treats implicit declarations as errors).
+
+Host-portability fixes that unblocked the strict gate outside Linux CI:
+
+- `tools/crash_inject.py` and `tests/test_sett_crash.sh` used GNU `cp
+  --sparse`; they now use reflink/sparse on Linux and `cp -c` on macOS.
+- `tools/hbpkg.c` only enabled its host build on `__linux__`; it now also does
+  on `__APPLE__`, with `_DARWIN_C_SOURCE` for `O_NOFOLLOW`.
+- `tests/test_build.sh` kept a stale 2 MB kernel limit (the window is now 4 MB)
+  and read only half of a 32-block subdirectory when checking that guest files
+  survive `make full`.
+- `tests/test_hbfs.py` rejected the HBX/PE fixtures whose `MVBX`/`MZ` headers
+  are the point of the loader gate they exercise.
+
+No gate threshold was loosened: each fix corrects a host assumption or a stale
+constant, and the gates still run and pass.
 
 ## 5. QEMU gates (run locally)
 
