@@ -20,7 +20,7 @@
 # Env:
 #   RUNTIME_ALLOW_SKIP=1   exit 0 instead of failing when QEMU is missing
 #   RUNTIME_TIMEOUT=90     per-case timeout in seconds (default 90)
-#   RUNTIME_FSCK=1         run tools/fsck_hbfs.py on the volume after every case
+#   RUNTIME_FSCK=1         run tools/fsck_hbfs.py on the private volume after every case
 #                          and stop at the first case that leaves it damaged,
 #                          naming that case. A full run with this on is the slow
 #                          way to find which workload corrupts the filesystem;
@@ -75,6 +75,24 @@ fi
 
 [ -f "$DRIVE" ] || fail "runtime tests: missing $DRIVE"
 [ -f "$IMAGE" ] || fail "runtime tests: disk image not found: $IMAGE (run 'make full' first)"
+
+# Keep this intentionally stateful suite on its own disposable disk. Later
+# tests (notably the two-VM firewall test) must start from the supplied
+# image, not from accounts, shares or firewall rules written by this suite.
+# Copy-on-write or sparse copying avoids allocating the whole raw disk where
+# the host supports it. Never fall back to writing the source image.
+runtime_dir="$(mktemp -d)" || fail "cannot create private runtime directory"
+trap 'rm -rf "$runtime_dir"' EXIT
+runtime_image="$runtime_dir/runtime.img"
+if [ "$(uname -s)" = Darwin ]; then
+    cp -c "$IMAGE" "$runtime_image" || cp "$IMAGE" "$runtime_image" ||
+        fail "cannot copy runtime disk"
+else
+    cp --reflink=auto --sparse=always "$IMAGE" "$runtime_image" ||
+        fail "cannot copy runtime disk"
+fi
+IMAGE="$runtime_image"
+
 
 failures=0
 
