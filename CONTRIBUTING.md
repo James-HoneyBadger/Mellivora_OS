@@ -34,7 +34,7 @@ Please also read the [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
 | **32-bit C compiler and linker** | See `tools/find_c_toolchain.sh` | Builds the freestanding kernel module and C user programs |
 | **GNU Make** | 4.0+ | Build orchestration |
 | **QEMU** | 6.0+ | `qemu-system-x86_64` for testing |
-| **Python 3** | 3.6+ | Runs `populate.py` to build the disk image |
+| **Python 3** | 3.10+ recommended | Runs `populate.py` to build the disk image |
 | **dd** | any | Disk image construction (standard on Linux/macOS) |
 
 ### Installing dependencies

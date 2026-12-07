@@ -5,7 +5,7 @@ registered, updated and removed; what the SDK promises; and how an ABI and a
 release are allowed to change.
 
 The tree has `hbpkg` archives, per-app manifests with a capability list, a
-generated app catalogue and 37 samples. Basic package-owned file tracking and
+generated app catalogue and 46 samples. Basic package-owned file tracking and
 extension-association registration now exist, but the complete registration,
 trust, and transactional update model described below remains future work.
 

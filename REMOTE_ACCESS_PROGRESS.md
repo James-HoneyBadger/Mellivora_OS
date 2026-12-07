@@ -488,8 +488,8 @@ and key rotation are documented in `docs/REMOTE_ACCESS.md` §4.
 ### Publication (maintainer-approved)
 
 On maintainer instruction the work was pushed and released at the repository's
-current location (`James-HoneyBadger/MellivoraOS`; the old `Mellivora_OS` name
-redirects):
+current location (`James-HoneyBadger/Mellivora_OS`; the older `MellivoraOS`
+name redirects):
 
 - Merged to `main` via PR #2 (SSH work) and PR #3 (version bump).
 - Full release: tag `v15.1.0`, "Mellivora OS v15.1.0 — native SSH-2 remote

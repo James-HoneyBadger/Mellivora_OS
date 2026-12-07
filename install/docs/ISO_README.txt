@@ -23,8 +23,9 @@ The installer is a small text screen:
   2. It lists every BIOS hard disk it can see, with its capacity in MiB.
      The CD itself is never listed.
   3. Press the number of the disk to install to.  Esc quits.
-  4. It asks you to type YES.  This is the point of no return: everything on
-     the chosen disk is overwritten, starting at sector 0.
+  4. It asks you to type YES.  This is the point of no return: the image-sized portion of
+     the chosen disk is overwritten, starting at sector 0. Existing data and
+     partition tables may become inaccessible; use only a dedicated test disk.
   5. It writes MELLIVORA.IMG to the disk in 32 KB chunks (one dot per MiB) and
      reads each chunk straight back.  A chunk that does not match is written
      again once; if it still does not match, the install stops there rather

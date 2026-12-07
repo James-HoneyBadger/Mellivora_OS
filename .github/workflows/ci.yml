@@ -17,6 +17,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          # The guest latency gate builds the previous release (v15.1.0) as an
+          # A/B control, so the tag and its tree must be present.
+          fetch-depth: 0
 
       - name: Install build dependencies
         run: |
@@ -104,6 +108,16 @@ jobs:
       - name: Build full OS image
         run: make full
 
+      # The guest latency numbers (TSC cycles) are not portable between hosts
+      # and QEMU versions, so the recorded profile baseline cannot stand on a
+      # shared runner. The gate therefore compares the candidate against the
+      # previous release built and booted in this same job, interleaved, so a
+      # slow runner cancels out and only a true kernel regression can fail it.
+      - name: Build v15.1.0 control image for the guest latency gate
+        run: |
+          git worktree add /tmp/mellivora-control v15.1.0
+          make -C /tmp/mellivora-control full
+
       - name: Boot smoke test (headless QEMU)
         run: |
           # Strict: this step must not silently skip on the CI runner.
@@ -134,7 +148,7 @@ jobs:
         run: make check-heap CHECK_ALLOW_SKIP=0
 
       - name: Run test suite
-        run: make check-strict
+        run: make check-strict PERF_CONTROL_IMAGE=/tmp/mellivora-control/mellivora.img
 
       - name: Upload disk image artifact
         if: success()

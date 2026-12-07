@@ -4,11 +4,11 @@
 
 *Honey Badger Universe LLC*
 
-![Release](https://img.shields.io/github/v/release/James-HoneyBadger/MellivoraOS?display_name=tag) ![License](https://img.shields.io/github/license/James-HoneyBadger/MellivoraOS) ![Platform](https://img.shields.io/badge/platform-x86%20%7C%20QEMU-blue) ![Language](https://img.shields.io/badge/language-NASM%20%2B%20C-informational)
+![Release](https://img.shields.io/github/v/release/James-HoneyBadger/Mellivora_OS?display_name=tag) ![License](https://img.shields.io/github/license/James-HoneyBadger/Mellivora_OS) ![Platform](https://img.shields.io/badge/platform-x86%20%7C%20QEMU-blue) ![Language](https://img.shields.io/badge/language-NASM%20%2B%20C-informational)
 
 **A bare-metal 32-bit x86 operating system built from NASM assembly and freestanding C.**
 
-Mellivora OS is a from-scratch hobby OS that boots on real x86 hardware or in QEMU. It includes a custom HBFS v3/v4 filesystem with permissions and xattr, ring 3 user-mode execution, a DOS-inspired interactive shell with POSIX features, 210 syscalls, priority-based preemptive scheduling with per-task fd isolation, POSIX signals with a W^X trampoline, a VFS abstraction layer, AHCI SATA and Intel e1000 NIC drivers, a GDB remote stub,
+Mellivora OS is a from-scratch hobby OS targeting BIOS-compatible x86 hardware, with qualification primarily under QEMU. It includes a custom HBFS v3/v4 filesystem with permissions and xattr, ring 3 user-mode execution, a DOS-inspired interactive shell with POSIX features, 210 syscalls, priority-based preemptive scheduling with per-task fd isolation, POSIX signals with a W^X trampoline, a VFS abstraction layer, AHCI SATA and Intel e1000 NIC drivers, a GDB remote stub,
 compositor surface IPC, an in-OS Tiny C Compiler, a package manager, hundreds of userland programs, and bundled NASM, C, Perl, and BASIC samples.
 
 > **Current focus:** reliability, installation, desktop usability and maintainability. See the [consolidation and polish plan](docs/POLISH_PLAN.md) for the next engineering gates.
@@ -136,9 +136,9 @@ compositor surface IPC, an in-OS Tiny C Compiler, a package manager, hundreds of
   module and into user programs; stdio, the heap, threads and the start-up reach
   the kernel through `int 0x80`, so they are user-only
 
-### HB Lair Shell (v3.0)
+### HB Lair Shell (v15.0)
 
-- **90+ built-in shell commands** with aliases: file management, text processing, system info, process control
+- **136 built-in shell commands** with aliases: file management, text processing, system info, process control
 - **Discoverable help** — `help` lists built-ins grouped by category, `help <command>` gives
   usage, `help -a` lists every name, and an unknown command suggests the nearest match
 - **Tab completion**, **command history** (128 entries), **Ctrl+C** hard-abort with proper cleanup
@@ -157,7 +157,7 @@ compositor surface IPC, an in-OS Tiny C Compiler, a package manager, hundreds of
 ### HBFS Filesystem (v3)
 
 - **Honey Badger File System v3** — custom filesystem with 4 KB blocks and write-ahead journal
-- **455 entries** per directory, root or not (288-byte entries, 252-char max filename)
+- **455 nominal v3 entries** per directory, root or not (288-byte entries, 252-char max filename)
 - **File types**: text, executable, directory, batch script
 - **File permissions** — Unix-style 12-bit mode (`HBFS_DE_MODE`) with owner/group/other rwx; `SYS_ACCESS` enforces it via `hbfs_check_access` (`open` does not check yet)
 - **Extended attributes** — per-file xattr block; `hbfs_xattr_get` / `hbfs_xattr_set` kernel API
@@ -202,7 +202,7 @@ compositor surface IPC, an in-OS Tiny C Compiler, a package manager, hundreds of
 - **Network tools**: ping, wget, nc, ftp, telnet, irc, gopher, dig, traceroute, whois, daytime
 - **Daily-driver suite (new)**: `tutorial`, `pkginfo`, `meminfo`, `journal`, `bcal`, `theme`, `tag`, `histgrep`, `bnotify`, `mkprog`, `dnslook`, `play`, `nim`, `plasma`, `tldr`, `todo`, `pomodoro`, `morse`, `wiki`, `color`, `stopwatch`, `countdown`, `passgen`, `dice`, `coin`, `tip`, `roll`, `pick`, `reverse`, `upper`, `lower`, `countc`
 - **API Libraries**: 18 reusable `.inc` libraries in `programs/lib/` (string, I/O, math, VGA, memory, data, net, GUI, VBE, font, audio, highscore, and more)
-- **Samples**: 2 NASM programs + 18 C programs + 11 Perl scripts + 6 BASIC scripts in `/samples`; see [the sample catalog](docs/SAMPLES.md)
+- **Samples**: 2 NASM programs + 19 C programs + 11 Perl scripts + 6 BASIC scripts + 8 batch scripts in `/samples`; see [the sample catalog](docs/SAMPLES.md)
 
 ### Burrows Desktop (3.0)
 
@@ -301,7 +301,7 @@ Lair:/> perl /samples/hello.pl # Run a Perl script
 ├── bin/          Generated utility programs (edit, grep, sort, tcc, wget, nc, ...)
 ├── games/         29 games (snake, tetris, galaga, pacman, rogue, robotown, ...)
 ├── Burrows/       Generated GUI applications (bedit, bforager, bterm, bsheet, ...)
-├── samples/       37 source files (hello_burrows.asm, word_stats.c, prime_report.pl, temperature.bas, ...)
+├── samples/       46 source files (hello_burrows.asm, word_stats.c, prime_report.pl, temperature.bas, ...)
 ├── docs/           text files (readme.txt, license.txt, notes.txt, ...)
 └── script.bat      Example batch script
 ```
@@ -317,7 +317,7 @@ Mellivora_OS/
 ├── kernel.asm              Kernel entry + 30 modular includes in `kernel/`
 ├── Makefile                Build system (make full / make run / make debug)
 ├── populate.py             HBFS image populator with subdirectory support
-├── CHANGELOG.md            Version history (v1.0 → v15.1.0)
+├── CHANGELOG.md            Version history (v1.0 → v15.1.1)
 ├── README.md               This file
 ├── programs/               User-space assembly programs
 │   ├── syscalls.inc        Shared syscall constants and helpers
@@ -336,7 +336,7 @@ Mellivora_OS/
 │   ├── bf.c, wumpus.c, boxes.c, stars.c, echo.c
 │   ├── hello.pl, factorial.pl, fizzbuzz.pl, guess.pl, strings.pl, arrays.pl
 │   ├── hello.bas, fib.bas, blackjack.bas, mandelbrot.bas, snake.bas
-│   └── ...                 (37 samples total — 2 NASM + 18 C + 11 Perl + 6 BASIC)
+│   └── ...                 (46 samples total — 2 NASM + 19 C + 11 Perl + 6 BASIC + 8 batch)
 ├── tests/                  Regression test suite
 │   ├── test_build.sh       Build-time checks
 │   └── test_hbfs.py        HBFS filesystem integrity checks
@@ -502,7 +502,7 @@ Mellivora_OS/
 ### Real Hardware
 
 - Pentium 4 or later x86 CPU (FXSR + SSE + SSE2) with BIOS legacy boot support
-- 128 MB RAM minimum; 512 MB is what the test machine uses
+- 512 MiB RAM recommended (default qualified QEMU profile); lower-memory and physical configurations require separate qualification
 - IDE/SATA disk or USB drive (BIOS legacy boot)
 - VGA-compatible display
 - PS/2 keyboard
@@ -517,12 +517,12 @@ ARM hardware cannot boot Mellivora natively; use QEMU's x86 system emulator on A
 | -------- | ------- |
 | Kernel source | NASM modules plus the freestanding C kernel module |
 | Syscalls | 210 (via `INT 0x80`) |
-| Shell commands | 90+ built-ins, aliases, history (128 entries), tab completion |
+| Shell commands | 136 built-ins, aliases, history (128 entries), tab completion |
 | User programs | Assembly and C programs built by the Makefile |
-| Bundled samples | 37 (2 NASM + 18 C + 11 Perl + 6 BASIC) in `/samples` |
+| Bundled samples | 46 (2 NASM + 19 C + 11 Perl + 6 BASIC + 8 batch) in `/samples` |
 | API libraries | 18 reusable `.inc` modules in `programs/lib/` |
 | Disk image | 2 GB raw HBFS image |
-| HBFS directory capacity | 455 files, root or subdirectory |
+| HBFS directory capacity | 455 nominal v3 entries, root or subdirectory |
 | Concurrent tasks | 128 (preemptive scheduler, 4 priority levels) |
 
 ---

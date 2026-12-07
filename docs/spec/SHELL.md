@@ -6,7 +6,7 @@ and how a notification reaches the person it is for.
 
 The tree already has a compositing desktop: surfaces, damage rectangles,
 Alt+Tab, workspaces, clipboard, file dialogs and notifications (`burrows.inc`),
-and a shell with 97 built-ins. What it does not have is a **namespace** — a
+and a shell with 136 built-ins. The target is a unified **namespace** — a
 single view of files, devices, shares and settings that the shell, the dialogs
 and the associations all agree on.
 

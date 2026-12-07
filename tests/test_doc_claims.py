@@ -26,6 +26,10 @@ FAIL = 0
 # Files the checker reads as text; every one is copied verbatim.
 COPY_FILES = [
     "Makefile",
+    "kernel.asm",
+    "docs/SAMPLES.md",
+    "docs/USER_GUIDE.md",
+    "docs/spec/SHELL.md",
     "README.md",
     "CONTRIBUTING.md",
     "docs/ROADMAP.md",
@@ -44,6 +48,7 @@ COUNTED = [
     ("programs", "*.asm"),
     ("programs/lib", "*.inc"),
     ("c/prog", "**/*.c"),
+    ("samples", "*"),
 ]
 
 
@@ -140,6 +145,14 @@ def main() -> int:
     check("a document denying an implemented feature is refused",
           any("docs/spec/EXEC.md" in e and "No detach" in e for e in errors),
           "; ".join(errors))
+
+    errors = mutate(checker, "geometry", [
+        ("docs/TECHNICAL_REFERENCE.md", "`HBFS_SUPERBLOCK_LBA` | 8481",
+         "`HBFS_SUPERBLOCK_LBA` | 4096")])
+    check("stale filesystem geometry is refused", any("HBFS_SUPERBLOCK_LBA" in e for e in errors))
+    errors = mutate(checker, "samples", [
+        ("docs/SAMPLES.md", "46 teaching examples", "37 teaching examples")])
+    check("stale sample count is refused", any("sample count" in e for e in errors))
 
     print("  %d passed, %d failed" % (PASS, FAIL))
     return 1 if FAIL else 0

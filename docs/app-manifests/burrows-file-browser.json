@@ -1,7 +1,7 @@
 {
   "id": "os.mellivora.bhive",
   "name": "Burrows File Browser",
-  "version": "15.1.0",
+  "version": "15.1.1",
   "entry": "bhive",
   "category": "file",
   "description": "File browser for navigating and managing HBFS volumes",

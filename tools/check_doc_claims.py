@@ -174,6 +174,44 @@ def check(root: Path = ROOT) -> list[str]:
             errors.append(
                 f"{doc}: still claims {sentence!r}, but {feature} exists in {artifact}")
 
+    # Geometry is derived from the kernel constants; the technical reference
+    # must not send a repair utility or reader to the previous layout.
+    asm = read(root, "kernel.asm")
+    constants = {}
+    for name in ("HBFS_SUPERBLOCK_LBA", "HBFS_TOTAL_BLOCKS"):
+        match = re.search(r"^" + name + r"\s+equ\s+(\d+)", asm, re.M)
+        if not match:
+            errors.append(f"kernel.asm: missing {name}")
+        else:
+            constants[name] = int(match.group(1))
+    if "HBFS_SUPERBLOCK_LBA" in constants:
+        base = constants["HBFS_SUPERBLOCK_LBA"]
+        constants.update(HBFS_BITMAP_START=base+1, HBFS_ROOT_DIR_START=base+129,
+                         HBFS_DATA_START=base+385)
+    tech = read(root, "docs/TECHNICAL_REFERENCE.md")
+    for name, value in constants.items():
+        label = "TOTAL_BLOCKS" if name == "HBFS_TOTAL_BLOCKS" else name
+        match = re.search(r"`" + label + r"` \| ([\d,]+)", tech)
+        if not match or int(match.group(1).replace(",", "")) != value:
+            errors.append(f"docs/TECHNICAL_REFERENCE.md: {label} must be {value}")
+    samples = {p.name for p in (root / "samples").iterdir()
+               if p.is_file() and p.suffix in {".asm", ".c", ".pl", ".bas", ".bat"}}
+    catalog = read(root, "docs/SAMPLES.md")
+    listed = set(re.findall(r"^\| `([^`]+)` \|", catalog, re.M))
+    if listed != samples:
+        errors.append(f"docs/SAMPLES.md: sample catalog mismatch; missing {sorted(samples-listed)}, extra {sorted(listed-samples)}")
+    for doc, pattern in (("README.md", r"(\d+) source files"),
+                         ("docs/USER_GUIDE.md", r"(\d+) source files"),
+                         ("docs/SAMPLES.md", r"(\d+) teaching examples")):
+        match = re.search(pattern, read(root, doc))
+        if not match or int(match.group(1)) != len(samples):
+            errors.append(f"{doc}: sample count must be {len(samples)}")
+    for doc, pattern in (("README.md", r"(\d+) built-in shell commands"),
+                         ("docs/spec/SHELL.md", r"(\d+) built-ins")):
+        match = re.search(pattern, read(root, doc))
+        if not match or int(match.group(1)) != values[builtin_count]:
+            errors.append(f"{doc}: built-in count must be {values[builtin_count]}")
+
     return errors
 
 
@@ -186,7 +224,7 @@ def main(argv: list[str]) -> int:
             print(f"  {error}")
         return 1
     print(f"[check-doc-claims] PASS: {len(COUNT_CLAIMS) + 1} counts and "
-          f"{len(ABSENT_CLAIMS)} absence claims agree with the tree")
+          f"{len(ABSENT_CLAIMS)} absence claims, plus geometry and sample checks, agree with the tree")
     return 0
 
 

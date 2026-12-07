@@ -20,13 +20,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_SOURCE = ROOT / "tools" / "validate_version_strings.py"
 
-DOC_FILES = [
-    ROOT / "README.md",
-    ROOT / "CONTRIBUTING.md",
-    ROOT / "SECURITY.md",
-    ROOT / "CHANGELOG.md",
+# Include root policy/history files, installed documentation and vendored notices.
+DOC_FILES = sorted(ROOT.glob("*.md")) + [
     ROOT / "samples" / "README.md",
     ROOT / "install" / "README.md",
+    ROOT / "install" / "docs" / "ISO_README.txt",
+    ROOT / "c" / "crypto" / "libsodium" / "README.md",
 ]
 
 FENCE_RE = re.compile(r"^\s*(```+|~~~+)")
@@ -115,7 +114,7 @@ def check_versions(errors: list[str]) -> None:
     os_version, shell_version = version_source()
     expectations = {
         "README.md": [f"v1.0 → v{os_version}"],
-        "docs/INSTALL.md": [f"current: v{os_version}"],
+        "docs/INSTALL.md": [f"tree version: v{os_version}"],
         "CHANGELOG.md": [f"## v{os_version} - "],
         "kernel/cmdtable.inc": [f"HB Lair v{shell_version} commands:"],
     }

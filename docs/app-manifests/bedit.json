@@ -1,7 +1,7 @@
 {
   "id": "os.mellivora.bedit",
   "name": "Burrows Editor",
-  "version": "15.1.0",
+  "version": "15.1.1",
   "entry": "bedit",
   "category": "editor",
   "description": "Full-featured text editor with syntax hints, line numbers, and compile-run integration",

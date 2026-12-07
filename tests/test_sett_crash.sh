@@ -62,8 +62,13 @@ log="$(mktemp)"
 trap 'rm -rf "$work"; rm -f "$log"' EXIT
 base="$work/base.img"
 # The sweeps each boot a copy of this base, so the primed state has to be on a
-# copy too: the master image is shared with every other gate.
-cp --sparse=always "$IMAGE" "$base" || fail "Sett crash: could not copy $IMAGE"
+# copy too: the master image is shared with every other gate. Sparse/reflink
+# copy where the host supports it; plain copy as the portable fallback.
+if [ "$(uname -s)" = Darwin ]; then
+    cp -c "$IMAGE" "$base" || cp "$IMAGE" "$base" || fail "Sett crash: could not copy $IMAGE"
+else
+    cp --reflink=auto --sparse=always "$IMAGE" "$base" || fail "Sett crash: could not copy $IMAGE"
+fi
 
 KEY='\Registry\Machine\Crash'
 printf '  priming the store  '

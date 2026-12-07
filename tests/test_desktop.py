@@ -18,8 +18,10 @@ Env:
   DESKTOP_TIMEOUT=90     seconds to wait for the boot marker (default 90)
 """
 
+import hashlib
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,6 +46,35 @@ KEYS = {
 def fail(message):
     sys.stderr.write("  FAIL  %s\n" % message)
     sys.exit(1)
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def copy_image(source, destination):
+    """Copy the disk to a private work file without necessarily allocating
+    the whole raw size. Reflink/sparse copying is the same trick the runtime
+    suite uses to keep a stateful test from touching the supplied image."""
+    if sys.platform == "darwin":
+        try:
+            subprocess.run(["cp", "-c", source, destination], check=True)
+            return
+        except subprocess.CalledProcessError:
+            pass
+    else:
+        try:
+            subprocess.run(
+                ["cp", "--reflink=auto", "--sparse=always", source, destination],
+                check=True)
+            return
+        except subprocess.CalledProcessError:
+            pass
+    shutil.copyfile(source, destination)
 
 
 def ppm_size(path):
@@ -101,7 +132,10 @@ class Desktop:
 
 
 def main():
-    qemu = qd.find_qemu()
+    try:
+        qemu = qd.find_qemu()
+    except SystemExit:
+        qemu = None
     if not qemu:
         if ALLOW_SKIP:
             print("  SKIP  desktop tests: no QEMU found on this host")
@@ -110,12 +144,21 @@ def main():
     if not os.path.exists(IMAGE):
         fail("desktop tests: disk image not found: %s (run 'make full' first)" % IMAGE)
 
+    # Boot a private copy, not the supplied image: this suite creates and
+    # deletes accounts and writes per-user state, which must never land on
+    # the source image the later suites start from. The hash is recorded
+    # before the run and checked again afterwards as evidence.
+    src_hash = sha256_file(IMAGE)
+    src_dirty = False
     workdir = tempfile.mkdtemp(prefix="desktop-test-")
+    image_copy = os.path.join(workdir, "disk.img")
+    copy_image(IMAGE, image_copy)
+
     mon_path = os.path.join(workdir, "monitor.sock")
     ser_path = os.path.join(workdir, "serial.sock")
     proc = subprocess.Popen(
         [qemu] + machine_args() +
-        ["-drive", "file=%s,format=raw,if=ide,cache=writethrough" % IMAGE,
+        ["-drive", "file=%s,format=raw,if=ide,cache=writethrough" % image_copy,
          "-boot", "c", "-display", "none", "-no-reboot",
          "-serial", "unix:%s,server=on,wait=on" % ser_path,
          "-monitor", "unix:%s,server,nowait" % mon_path],
@@ -296,7 +339,16 @@ def main():
             proc.wait(timeout=5)
         except Exception:
             proc.kill()
+        try:
+            if sha256_file(IMAGE) != src_hash:
+                sys.stderr.write("  FAIL  desktop tests: source image was modified during the run\n")
+                src_dirty = True
+        except OSError:
+            src_dirty = True
+        shutil.rmtree(workdir, ignore_errors=True)
 
+    if src_dirty:
+        fail("desktop tests: the source image was modified during the run")
     if not all(cases):
         fail("%d desktop case(s) failed" % cases.count(False))
     print("  PASS  all desktop cases")

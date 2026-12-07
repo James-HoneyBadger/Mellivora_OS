@@ -1,5 +1,25 @@
 # Mellivora OS - Changelog
 
+## v15.1.1 - Installer safety and regression reliability
+
+- Clearer target disk identification, capacity, and destructive-write warning.
+- Escape and explicit refusal cancel without writing the target; undersized
+  disks are refused. Multi-disk tests verify the unselected disk and the
+  unused tail of the selected disk remain unchanged.
+- The automated installer refuses to confirm if the expected prompt is missing.
+- Runtime regressions use private disk copies. Strict CI gates disallow
+  missing-emulator skips and require the complete HBFS extent guest verdict.
+- The guest latency and footprint gate compares against the previous release
+  booted on the same host and emulator (A/B), reducing shared-runner variance.
+  Absolute TSC cycles are not a portable unit.
+- BHive, the Burrows directory browser, enumerates the live root directory,
+  renders the count and clipped names, and supports selection, mouse, F5
+  refresh and Esc; covered by a strict regression.
+- Burrows welcome notification includes keyboard shortcuts.
+- Correct documentation for HBFS geometry, sample inventory, shell version and
+  installer safety; add regression checks for documentation drift.
+- Consolidation and polish roadmap. No new ABI or filesystem format.
+
 ## v15.1.0 - Native SSH-2 remote access
 
 - Guest-native SSH-2 server: `curve25519-sha256` KEX, `ssh-ed25519` host key

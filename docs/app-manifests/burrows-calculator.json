@@ -1,7 +1,7 @@
 {
   "id": "os.mellivora.bcalc",
   "name": "Burrows Calculator",
-  "version": "15.1.0",
+  "version": "15.1.1",
   "entry": "bcalc",
   "category": "utility",
   "description": "Desktop calculator for arithmetic and numeric expressions",

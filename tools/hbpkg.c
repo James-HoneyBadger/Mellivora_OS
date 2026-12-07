@@ -42,6 +42,7 @@
 
 #define _XOPEN_SOURCE 700
 #define _POSIX_C_SOURCE 200809L
+#define _DARWIN_C_SOURCE 1
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,7 +59,7 @@
 /* ------------------------------------------------------------------ */
 /* Build-time feature detection                                         */
 /* ------------------------------------------------------------------ */
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
 #  define HBPKG_HOST 1
 #  include <unistd.h>
 #  include <dirent.h>

@@ -4,7 +4,7 @@
 
 Mellivora OS is a bare-metal, from-scratch 32-bit protected-mode operating
 system built from NASM assembly and freestanding C. It targets BIOS-bootable
-x86 hardware and runs under QEMU or on compatible real hardware.
+x86 hardware; the primary qualification environment is QEMU. Physical compatibility is not established for every target.
 
 This guide covers everything you need to build, run, and test the OS.
 
@@ -20,7 +20,7 @@ This guide covers everything you need to build, run, and test the OS.
 | **C compiler** | any 32-bit capable | Builds the freestanding kernel module and the C user programs; `tools/find_c_toolchain.sh` proves the candidate by reading the object header back |
 | **GNU Make** | 4.0+ | Build orchestration |
 | **QEMU** | 6.0+ | `qemu-system-x86_64` — runs the Pentium 4 machine described in `tools/machine_profiles.py` |
-| **Python 3** | 3.6+ | Runs `populate.py` to populate the filesystem |
+| **Python 3** | 3.10+ recommended | Runs `populate.py` to populate the filesystem |
 | **dd** | any | Disk image construction (standard on Linux/macOS) |
 
 ### Installing on Debian/Ubuntu
@@ -166,7 +166,7 @@ This single command:
 4. Creates a 2 GB raw disk image (`mellivora.img`)
 5. Writes boot sector, Stage 2, and kernel to the image
 6. Assembles all user-space assembly programs in `programs/` into flat binaries
-7. Runs `populate.py` to create subdirectories and write the current file set into HBFS (235 programs + 37 samples + docs)
+7. Runs `populate.py` to create subdirectories and write the current file set into HBFS (generated programs + 46 samples + docs)
 
 ### Build Targets
 
@@ -357,7 +357,7 @@ LBA 8866+       ~2 GB       Data blocks (4 KB each)
 
 ### On-Disk Directory Structure
 
-The `populate.py` script creates 5 subdirectories and places the curated runtime file set (235 programs + 37 samples + docs):
+The `populate.py` script creates 5 subdirectories and places the curated runtime file set (generated programs + 46 samples + docs):
 
 ```text
 /
@@ -380,7 +380,7 @@ The `populate.py` script creates 5 subdirectories and places the curated runtime
 
 - Pentium 4 or later (FXSR + SSE + SSE2; a part without them is refused at boot)
 - IDE or SATA disk / USB drive with BIOS legacy boot
-- At least 64 MB RAM (512 MB is what the test machine uses)
+- 512 MiB RAM recommended, matching the default QEMU test profile; lower-memory configurations require separate qualification
 - PS/2 keyboard (USB works if BIOS provides PS/2 emulation)
 - VGA-compatible display
 
@@ -428,7 +428,7 @@ to a stick.
 1. Create a new **x86** VM in legacy BIOS mode
 2. Attach `mellivora.iso` as the VM's optical drive
 3. Attach an empty virtual hard disk **at least as large as `ISO_IMAGE_MB`**
-4. Give the VM **512 MB RAM** (the test machine; 128 MB is the floor)
+4. Give the VM **512 MB RAM** (the default test profile)
 5. Boot from the ISO, pick the virtual disk in the installer, type `YES`
 6. Reboot from the hard disk
 
@@ -443,7 +443,7 @@ Mellivora_OS/
 ├── kernel.asm              Kernel entry and include graph (main file + 26 include modules)
 ├── Makefile                Build system
 ├── populate.py             HBFS image populator with subdirectory support
-├── CHANGELOG.md            Version history (current: v15.1.0)
+├── CHANGELOG.md            Version history (tree version: v15.1.1)
 ├── README.md               Project overview
 │
 ├── programs/               User-space assembly programs (~235 sources total)

@@ -135,7 +135,7 @@ POPULATE = python3 populate.py
 # Developer checks may skip unavailable emulators; release/CI gates must not.
 CHECK_ALLOW_SKIP ?= 1
 
-.PHONY: check-strict check-clean check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
+.PHONY: check-strict check-clean check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop check-bhive sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
 
 all: $(IMAGE)
 
@@ -843,6 +843,13 @@ check-heap: $(POPULATE_STAMP)
 check-desktop: $(POPULATE_STAMP)
 	@DESKTOP_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_desktop.py $(IMAGE)
 
+# BHive, the Burrows directory browser: enumerates the real HBFS root and
+# renders a readable window. The count is checked against the shell's own
+# independent listing, and the test boots a private copy of the image so the
+# source can be hashed before and after.
+check-bhive: $(POPULATE_STAMP)
+	@BHIVE_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_bhive.py $(IMAGE)
+
 # Host-side HBFS validator: superblock, bitmap, directory tree, xattrs, journal.
 fsck: $(POPULATE_STAMP) tools/fsck_hbfs.py
 	@python3 tools/fsck_hbfs.py $(IMAGE)
@@ -896,7 +903,7 @@ check-faults: $(POPULATE_STAMP)
 	echo "  PASS  all fault-injection runs"
 
 # Run regression tests (requires full build)
-check: full check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap check-desktop check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
+check: full check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap check-desktop check-bhive check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
 	@bash tests/test_build.sh
 	@python3 tests/test_hbfs.py
 
@@ -917,8 +924,14 @@ check-parity-update:
 # baseline recorded on the same machine profile. `make check-perf-update` is the
 # only way the baseline moves. GUEST_ALLOW_SKIP=1 keeps `make check` usable on a
 # host without QEMU.
+#
+# With PERF_CONTROL_IMAGE set (CI), the comparison is A/B instead: the candidate
+# and the control image are booted alternately on the same host and emulator and
+# the candidate is gated against the control, so a shared runner's slower
+# emulation cannot read as a kernel regression. This is the portable form; the
+# recorded baseline stays the developer's form on the profile machine.
 check-perf:
-	@GUEST_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/bench_guest.sh
+	@GUEST_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/bench_guest.sh $(if $(PERF_CONTROL_IMAGE),--control $(PERF_CONTROL_IMAGE),)
 
 check-perf-update:
 	@bash tests/bench_guest.sh --update
@@ -1193,7 +1206,7 @@ help:
 	@echo "    make check-launcher-catalog Verify the launcher app table is up to date"
 	@echo "    make validate-permissions Validate app permissions against platform policy"
 	@echo "    make bench        Run build-time benchmark suite"
-	@echo "    make check-perf   Guest latency and footprint against the baseline"
+	@echo "    make check-perf   Guest latency and footprint (baseline, or A/B with PERF_CONTROL_IMAGE)"
 	@echo "    make bench-check  Run host build-time benchmarks, fail on regression"
 	@echo "    make bench-baseline Update benchmark/baseline.txt"
 	@echo "    make bench-trend  Generate benchmark trend summary/json"

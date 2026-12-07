@@ -212,6 +212,12 @@ def validate_program_binary(f, fi, prefix=""):
         ok(f"  '{display}' valid script shebang")
         return
 
+    # HBX and PE fixtures are EXE-style images: HBX starts with the MVBX
+    # marker and PE with the MZ marker. The loader tests boot both.
+    if header[:4] == b"MVBX" or header[:2] == b"MZ":
+        ok(f"  '{display}' valid executable header")
+        return
+
     # For flat binaries: first bytes should be from syscalls.inc which has
     # [ORG 0x200000] followed by `jmp start` (0xE9 rel32) past the shared code.
     # The first instruction is the `jmp start` at offset 0.
