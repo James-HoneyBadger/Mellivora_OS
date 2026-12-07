@@ -110,14 +110,14 @@ rm -f "$OUTPUT"
 # Reproducible discs: xorriso stamps the volume and every file with the current
 # time, so two builds of the same sources produce different bytes. With
 # SOURCE_DATE_EPOCH set (the usual convention, e.g. the commit's timestamp) the
-# same sources produce the same ISO, and a published checksum stays meaningful.
+# timestamps are normalized; identical payloads and toolchains are also needed.
 REPRO_ARGS=()
 if [[ -n "${SOURCE_DATE_EPOCH:-}" ]]; then
-  if MOD_DATE=$(date -u -d "@${SOURCE_DATE_EPOCH}" +%Y%m%d%H%M%S 2>/dev/null); then
+  if MOD_DATE=$(python3 -c 'import datetime,sys; print(datetime.datetime.fromtimestamp(int(sys.argv[1]), datetime.timezone.utc).strftime("%Y%m%d%H%M%S"))' "$SOURCE_DATE_EPOCH"); then
     MOD_DATE="${MOD_DATE}00"
     REPRO_ARGS+=("--modification-date=$MOD_DATE" "--set_all_file_dates" "$MOD_DATE")
   else
-    warn "cannot convert SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH; the disc will not be reproducible"
+    die "invalid SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
   fi
 fi
 

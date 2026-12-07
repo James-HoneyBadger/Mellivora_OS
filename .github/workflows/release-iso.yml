@@ -24,6 +24,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
 
       - name: Install build dependencies
         run: |
@@ -34,12 +35,14 @@ jobs:
         run: |
           sh tools/find_c_toolchain.sh | tee toolchain-report.txt
 
-      # SOURCE_DATE_EPOCH makes the disc reproducible: rebuilding the same tag
-      # gives the same bytes, so the published checksum stays meaningful.
+      # Normalize build timestamps. Bit-for-bit reproducibility still requires
+      # matching toolchains and an independent comparison.
       - name: Build the discs
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          TAG="${{ github.event.release.tag_name || inputs.tag }}"
-          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct "$TAG")"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse --verify "refs/tags/$TAG^{commit}")"
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct HEAD)"
           echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH" >> "$GITHUB_ENV"
           make iso
           make iso-verify
@@ -55,8 +58,8 @@ jobs:
       - name: Attach the discs to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          TAG="${{ github.event.release.tag_name || inputs.tag }}"
           gh release upload "$TAG" \
             mellivora.iso mellivora-lite.iso \
             mellivora.iso.gz mellivora-lite.iso.gz \

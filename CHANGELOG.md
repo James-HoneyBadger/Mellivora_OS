@@ -10,12 +10,14 @@
 - Runtime regressions use private disk copies. Strict CI gates disallow
   missing-emulator skips and require the complete HBFS extent guest verdict.
 - The guest latency and footprint gate compares against the previous release
-  booted on the same host and emulator (A/B), so shared-runner variance cannot
-  read as a kernel regression; absolute TSC cycles are not a portable unit.
+  booted on the same host and emulator (A/B), reducing shared-runner variance.
+  Absolute TSC cycles are not a portable unit.
 - BHive, the Burrows directory browser, enumerates the live root directory,
   renders the count and clipped names, and supports selection, mouse, F5
   refresh and Esc; covered by a strict regression.
 - Burrows welcome notification includes keyboard shortcuts.
+- Correct documentation for HBFS geometry, sample inventory, shell version and
+  installer safety; add regression checks for documentation drift.
 - Consolidation and polish roadmap. No new ABI or filesystem format.
 
 ## v15.1.0 - Native SSH-2 remote access
