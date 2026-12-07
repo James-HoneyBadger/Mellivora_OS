@@ -18,14 +18,14 @@ removes its ceilings ([S1](README.md#decisions-this-set-records)).
 | Volume size | 2 GB (32-bit block numbers, whole-volume bitmap) | 2^62 bytes (64-bit block numbers) |
 | File size | 2 GB | 2^63 bytes |
 | Block size | 4 KiB | 4 KiB, 16 KiB or 64 KiB per volume |
-| Entries per directory | 224 subdirectory / 2 048 root | 65 535, in a B+tree |
-| Name | 63 bytes, 8-bit | 255 UTF-16 code units |
+| Entries per directory | 455 nominal v3 entries in root and subdirectories; v4 reserves metadata space | 65 535, in a B+tree |
+| Name | 252 bytes, 8-bit | 255 UTF-16 code units |
 | Path | 1 024 bytes | 32 767 code units |
-| Attributes | mode bits, one owner | ACL, owner SID, attributes, timestamps, streams |
-| Streams | none | Named streams per file, 255-code-unit names |
-| Quotas | none | Per SID, hard and soft, tracked in the tree |
-| Compression | none | Per file or per stream, 16 KiB chunks |
-| Encryption | none | Per file or per volume, AES-256-XTS |
+| Attributes | Mode bits, uid/gid, xattrs and ACLs | ACL, owner SID, attributes, timestamps, streams |
+| Streams | Named stream entries; see section 15 | Named streams per file, 255-code-unit names |
+| Quotas | Per-uid block quotas; see section 15 | Per SID, hard and soft, tracked in the tree |
+| Compression | Chunked files; see section 15 | Per file or per stream, 16 KiB chunks |
+| Encryption | Volume AES-256-XTS; see section 15 | Per file or per volume, AES-256-XTS |
 | Snapshots | taken, held, read and dropped; one per volume, plain files only | Copy-on-write, per volume, retained |
 | Links | none | Hard links with a link count; symlinks as reparse points |
 | Sparse | no | Yes, with a hole map in the run list |
@@ -419,8 +419,7 @@ snapshot per volume and no retention policy; the read path handles plain files o
 
 Conformance item 6 asks for a snapshot taken mid-write to be consistent, for its
 files to read correctly, and for its deletion to return the free count to the
-pre-snapshot value. The first and third are built and gated; the second is not,
-and this section says so rather than leaving it implied.
+pre-snapshot value. Plain-file snapshot reads are implemented and tested; compressed and extent-mapped snapshot reads remain unsupported, as described in section 15.
 
 **What a snapshot is.** A set of blocks whose content must stay as of the moment
 it was taken. `snapshot create` allocates one contiguous run of nine data blocks

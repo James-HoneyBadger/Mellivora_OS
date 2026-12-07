@@ -1,7 +1,6 @@
 # Mellivora/OS 15.1.1 — release qualification record
 
-Status: in progress (candidate qualified locally; exact-candidate CI green and
-owner approval are the remaining gates).
+Status: in progress. Local targeted checks passed; full exact-candidate CI and owner approval remain required.
 
 This record distinguishes four kinds of evidence:
 
@@ -36,7 +35,7 @@ stopping at `check-perf`:
 
 The baseline was recorded 2026-10-26 on a different host and QEMU than the
 shared runner, and the kernel code that the measurements exercise is
-byte-identical between `v15.1.0` and the candidate: only version strings in
+unchanged in the measured paths according to the earlier source comparison; version strings in
 `kernel/syscall.inc`, `kernel/data.inc`, `kernel/burrows.inc` and
 `kernel/sshd.inc` changed. TSC cycles are not a portable unit across
 emulators and hosts, so an absolute-cycle baseline cannot stand on a shared

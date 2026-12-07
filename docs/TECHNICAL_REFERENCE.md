@@ -132,10 +132,10 @@ The kernel starts executing at 1 MB in 32-bit protected mode.
 | 0 | 512 B | MBR bootloader (boot.asm) |
 | 1–32 | 16 KB | Stage 2 loader (stage2.asm) |
 | 33+ | Variable | Kernel (kernel.asm + include modules) |
-| 4096 | 512 B | HBFS Superblock |
-| 4097–4224 | 64 KB | Block allocation bitmap |
-| 4225–4480 | 128 KB | Root directory (32 blocks) |
-| 4481+ | — | Data blocks (4 KB each) |
+| 8481 | 512 B | HBFS Superblock |
+| 8482–8609 | 64 KB | Block allocation bitmap |
+| 8610–8865 | 128 KB | Root directory (32 blocks) |
+| 8866+ | — | Data blocks (4 KB each) |
 
 ---
 
@@ -517,10 +517,10 @@ with other mappings of that block until the cache has room.
 
 | Region | LBA Start | LBA Count | Size | Description |
 | --- | --- | --- | --- | --- |
-| Superblock | 4096 | 1 | 512 B | Filesystem metadata |
-| Bitmap | 4097 | 128 | 64 KB | 16 blocks × 8 sectors × 512 B |
-| Root Directory | 4225 | 256 | 128 KB | 32 blocks × 4 KB |
-| Data Area | 4481 | — | — | File/directory data blocks |
+| Superblock | 8481 | 1 | 512 B | Filesystem metadata |
+| Bitmap | 8482 | 128 | 64 KB | 16 blocks × 8 sectors × 512 B |
+| Root Directory | 8610 | 256 | 128 KB | 32 blocks × 4 KB |
+| Data Area | 8866 | — | — | File/directory data blocks |
 
 ### Constants
 
@@ -540,23 +540,23 @@ with other mappings of that block until the cache has room.
 | `HBFS_SUBDIR_BLOCKS` | 32 |
 | `HBFS_SUBDIR_SIZE` | 131,072 bytes (128 KB) |
 | `HBFS_SUBDIR_MAX_ENTRIES` | 455 (131,072 / 288) |
-| `HBFS_SUPERBLOCK_LBA` | 4096 |
-| `HBFS_BITMAP_START` | 4097 |
-| `HBFS_ROOT_DIR_START` | 4225 |
-| `HBFS_DATA_START` | 4481 |
-| `TOTAL_BLOCKS` | 523,727 (a 2048 MiB image; 523,728 would run past its end) |
+| `HBFS_SUPERBLOCK_LBA` | 8481 |
+| `HBFS_BITMAP_START` | 8482 |
+| `HBFS_ROOT_DIR_START` | 8610 |
+| `HBFS_DATA_START` | 8866 |
+| `TOTAL_BLOCKS` | 523,179 (a 2048 MiB image; 523,180 would run past its end) |
 
-### Superblock Structure (512 bytes at LBA 4096)
+### Superblock Structure (512 bytes at LBA 8481)
 
 | Offset | Size | Field | Default |
 | --- | --- | --- | --- |
-| 0 | 4 | Magic (`'HBFS'`) | `0x48424653` |
+| 0 | 4 | Magic | `0x48424653` (v3), `0x34424653` (v4) |
 | 4 | 4 | Version | 4 for a formatted volume and for `--version 4`; 3 for a populated image |
-| 8 | 4 | Total blocks | 524,288 |
+| 8 | 4 | Total blocks | 523,179 (default 2 GiB image) |
 | 12 | 4 | Free blocks | (updated at populate time) |
-| 16 | 4 | Root directory LBA | 4225 |
-| 20 | 4 | Bitmap start LBA | 4097 |
-| 24 | 4 | Data start LBA | 4481 |
+| 16 | 4 | Root directory LBA | 8610 |
+| 20 | 4 | Bitmap start LBA | 8482 |
+| 24 | 4 | Data start LBA | 8866 |
 | 28 | 4 | Block size | 4096 |
 
 ### Directory Entry Structure (288 bytes)

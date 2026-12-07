@@ -43,7 +43,7 @@ def main() -> int:
     expect_substring(errors, "programs/neofetch.asm", f"HB Lair v{SHELL_VERSION} (Honey Badger Lair)")
 
     expect_substring(errors, "README.md", f"v1.0 → v{OS_VERSION}")
-    expect_substring(errors, "docs/INSTALL.md", f"current: v{OS_VERSION}")
+    expect_substring(errors, "docs/INSTALL.md", f"tree version: v{OS_VERSION}")
     expect_substring(errors, "CHANGELOG.md", f"## v{OS_VERSION} - ")
     expect_substring(errors, "Containerfile", f'org.opencontainers.image.version="{OS_VERSION}"')
 

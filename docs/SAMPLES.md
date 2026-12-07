@@ -1,7 +1,7 @@
 # Mellivora Sample Programs
 
-The `samples/` directory contains 37 teaching examples: 2 NASM programs, 18 C
-programs, 11 Perl scripts, and 6 BASIC programs. `make full` copies the source
+The `samples/` directory contains 46 teaching examples: 2 NASM programs, 19 C
+programs, 11 Perl scripts, 6 BASIC programs and 8 batch scripts. `make full` copies the source
 files into the image under `/samples`; the examples are not assembled into the
 normal `/bin` or `/games` program sets.
 
@@ -14,7 +14,7 @@ normal `/bin` or `/games` program sets.
 | `hello_burrows.asm` | Burrows window lifecycle, drawing, events, sleep, Escape handling | `nasm -f bin -Iprograms/ -o hello_burrows.bin samples/hello_burrows.asm`, then install and run in QEMU |
 | `notify.asm` | `SYS_NOTIFY`, console output, colors, and clean exit | `nasm -f bin -Iprograms/ -o notify.bin samples/notify.asm`, then install and run in QEMU |
 
-### C and TCC (18)
+### C and TCC (19)
 
 | Sample | Focus | Runtime |
 | --- | --- | --- |
@@ -34,6 +34,7 @@ normal `/bin` or `/games` program sets.
 | `sha256.c` | Hash computation | `tcc /samples/sha256.c` |
 | `sort.c` | Arrays and sorting | `tcc /samples/sort.c` |
 | `stars.c` | Console patterns and loops | `tcc /samples/stars.c` |
+| `tcc_hello.c` | Minimal in-OS compiler and execution smoke test | `batch /samples/tcc_build.bat` |
 | `word_stats.c` | Character classification and statistics | `tcc /samples/word_stats.c` |
 | `wumpus.c` | Interactive text adventure | `tcc /samples/wumpus.c` |
 
@@ -102,7 +103,5 @@ make check-samples
 ```
 
 It assembles NASM samples, checks Perl syntax, validates BASIC line structure,
-and checks C syntax. The host C compiler may warn or reject older examples because
-Mellivora's bundled TCC accepts a deliberately different subset. Runtime execution
-of C, BASIC, and NASM samples requires QEMU and the VGA keyboard; there is no
-headless shell automation path yet. Perl samples can also be run directly on the host.
+checks batch command words and block structure, and checks C syntax. The host C compiler may warn or reject older examples because
+Mellivora's bundled TCC accepts a deliberately different subset. Guest runtime checks can use `tools/qemu_drive.py` over COM1, with VGA keyboard events for interactive cases. Host syntax checks alone do not prove guest execution. Perl samples can also be run directly on the host.

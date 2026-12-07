@@ -72,15 +72,15 @@ Mellivora organizes files into subdirectories:
 ```text
 /
 ├── bin/          Generated utility programs (edit, grep, sort, tcc, sed, awk, top, tar, ...)
-├── games/         30 games (2048, snake, tetris, galaga, pacman, rogue, robotown, ...)
+├── games/         Games (2048, snake, tetris, galaga, pacman, rogue, robotown, ...)
 ├── Burrows/       Generated GUI applications (bedit, bforager, bhive, bterm, bsheet, ...)
-├── samples/       37 source files (2 NASM, 18 C, 11 Perl, 6 BASIC)
+├── samples/       46 source files (2 NASM, 19 C, 11 Perl, 6 BASIC, 8 batch)
 ├── docs/           text files (readme.txt, license.txt, notes.txt, ...)
 └── script.bat      Example batch script
 ```
 
 Directories support up to 16 levels of nesting. The root directory holds up to **455**
-entries; subdirectories hold up to **224** entries each.
+entries; subdirectories have the same nominal v3 capacity; v4 metadata and stream entries reduce usable capacity.
 
 ---
 
@@ -785,7 +785,7 @@ D=LightMagenta, E=Yellow, F=White
 - **512 MB RAM limit:** The physical memory manager stops handing out frames at
   `0x20000000` so a frame can never collide with a user address. All of RAM below
   that ceiling is identity-mapped at boot; user pages are demand-mapped above it.
-- **Root: 455 files, Subdirs: 224 files:** Directory entry limits per HBFS layout.
+- **Root and subdirectories:** nominal 455 v3 directory entries each; metadata and streams can reduce usable capacity.
 - **16-level directory nesting:** Maximum subdirectory depth.
 - **Tab completion:** completes every built-in name and files in the current
   directory, but not programs found through PATH.
