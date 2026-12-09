@@ -2,7 +2,7 @@ name: Nightly Clean Regression
 
 on:
   schedule:
-    - cron: "0 0 * * *"
+    - cron: "0 0 * * 0" # weekly extended qualification; manual run remains available
   workflow_dispatch:
 
 permissions:
