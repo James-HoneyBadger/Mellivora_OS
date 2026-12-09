@@ -8,6 +8,8 @@ Developed primarily under QEMU. Physical hardware remains experimental.
 
 Release history: v1.0 → v15.1.1.
 
+The current tree provides 210 syscalls, 136 built-in shell commands, 18 reusable `.inc` libraries and 46 source files in the sample collection.
+
 [Downloads](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases) | [Installation](docs/INSTALL.md) | [Tutorial](docs/TUTORIAL.md) | [Technical reference](docs/TECHNICAL_REFERENCE.md)
 
 [GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain in effect; see [legacy license](LICENSE-MIT-LEGACY).
