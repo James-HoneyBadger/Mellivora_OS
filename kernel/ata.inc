@@ -115,6 +115,37 @@ ata_wait_ready:
         pop ecx
         ret
 
+; Wait for completion of a write data phase or flush, including DRQ settling.
+; Four alternate-status reads provide the ATA post-command/data delay without
+; acknowledging a pending interrupt. ERR/DF are valid once BSY is clear.
+ata_wait_complete:
+        push ecx
+        mov dx, ATA_CONTROL
+        in al, dx
+        in al, dx
+        in al, dx
+        in al, dx
+        mov ecx, 0x100000
+.poll:
+        mov dx, ATA_STATUS
+        in al, dx
+        test al, ATA_SR_BSY
+        jnz .again
+        test al, ATA_SR_ERR | 0x20
+        jnz .failed
+        test al, ATA_SR_DRQ
+        jz .complete
+.again:
+        loop .poll
+.failed:
+        pop ecx
+        stc
+        ret
+.complete:
+        pop ecx
+        clc
+        ret
+
 ; Read sectors using LBA48 (raw, no retry)
 ; EAX = LBA low 32 bits, ECX = sector count (1-256), EDI = destination buffer
 ; Returns: CF set on error
@@ -296,17 +327,13 @@ ata_write_sectors_raw:
         ; Finish the final data phase before issuing another command.
         ; Journal callers rely on successful writes being durable: neither
         ; a failed data command nor a failed flush may report success.
-        call ata_wait_ready
+        call ata_wait_complete
         jc .werror_complete
-        test al, ATA_SR_ERR | ATA_SR_DRQ | 0x20 ; ERR, DRQ, device fault
-        jnz .werror_complete
         mov dx, ATA_CMD
         mov al, ATA_CMD_FLUSH
         out dx, al
-        call ata_wait_ready
+        call ata_wait_complete
         jc .werror_complete
-        test al, ATA_SR_ERR | ATA_SR_DRQ | 0x20
-        jnz .werror_complete
 
         popad
         clc

@@ -834,11 +834,12 @@ hbfs_set_label:
         call hbfs_meta_write
         jc   .hsl_fail
         call hbfs_journal_commit
+        jc   .hsl_bad
         popad
         clc
         ret
 .hsl_fail:
-        call hbfs_journal_commit
+        ; hbfs_meta_write already attempted rollback.
 .hsl_bad:
         popad
         stc
@@ -1118,6 +1119,9 @@ hbfs_journal_log_sector:
 ; All registers preserved.
 ;-----------------------------------------------------------------------
 hbfs_journal_commit:
+        ; Never clear recovery state after a failed rollback.
+        cmp  dword [hbfs_read_only], 0
+        jne  .hjc_refuse
         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V2
         jb   .hjc_done
         cmp  dword [hbfs_journal_dirty], 1
@@ -1171,19 +1175,33 @@ hbfs_journal_commit:
         mov  dword [hbfs_super_buf + HBFS_SB_JRNL_STATE], 0
         mov  dword [hbfs_super_buf + HBFS_SB_JRNL_PTR],   0
         call hbfs_write_superblock
+        jc   .hjc_clean_failed
 
         popad
 .hjc_ret:
 .hjc_done:
+        clc
+        ret
+
+.hjc_clean_failed:
+        ; The marker may be durable, but the clean superblock is not.
+        ; Preserve the on-disk recovery state until a fresh mount.
+        mov  dword [hbfs_journal_failed], 1
+        mov  dword [hbfs_read_only], 1
+        popad
+        stc
         ret
 
 .hjc_commit_fail:
         popad
         call hbfs_journal_abort
+        stc
         ret
 
 .hjc_abort:
         call hbfs_journal_abort
+.hjc_refuse:
+        stc
         ret
 
 ;-----------------------------------------------------------------------
@@ -1193,6 +1211,8 @@ hbfs_journal_commit:
 ; All registers preserved.
 ;-----------------------------------------------------------------------
 hbfs_journal_abort:
+        cmp  dword [hbfs_read_only], 0
+        jne  .hja_refuse
         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V2
         jb   .hja_done
         pushad
@@ -1252,9 +1272,11 @@ hbfs_journal_abort:
 .hja_recovery_failed:
         ; Leave the dirty disk for a later recovery. Refuse further writes.
         mov dword [hbfs_read_only], 1
+        mov dword [hbfs_journal_failed], 1
         mov dword [hbfs_bitmap_valid], 0
         mov dword [dir_cache_lba], -1
         popad
+.hja_refuse:
         stc
         ret
 
@@ -4726,7 +4748,8 @@ hbfs_sync:
         call hbfs_meta_write
         jc .hs_failed
 
-        call hbfs_journal_commit        ; its own failures surface on the next mount
+        call hbfs_journal_commit
+        jc .hs_failed
 
 .hs_flush:
         mov dx, ATA_CMD
