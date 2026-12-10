@@ -265,6 +265,14 @@ HBFS_JOURNAL_LBA     equ HBFS_DATA_START  ; Journal starts at first data LBA
 HBFS_JRNL_MAGIC      equ 0x4A524E4C   ; 'JRNL'
 HBFS_JRNL_T_PRE      equ 1            ; Journal entry type: pre-image
 HBFS_JRNL_T_COMMIT   equ 2            ; Journal entry type: commit
+; Journal record field offsets, shared with the host reference. A PRE header
+; stores the CRC-32C of its pre-image at offset 16. A v4 COMMIT header stores
+; the number of PRE records at offset 20 and a CRC-32C of the whole 512-byte
+; commit sector (with the CRC field read as zero) at offset 24; v2/v3 commit
+; headers keep the shorter 16-byte CRC at offset 16 instead.
+HBFS_JRNL_PRE_CRC          equ 16     ; dword: CRC-32C of the pre-image sector
+HBFS_JRNL_COMMIT_RECORDS   equ 20     ; dword: PRE records the commit covers
+HBFS_JRNL_COMMIT_CRC       equ 24     ; dword: CRC-32C of the commit sector
 ; Offsets within the 512-byte superblock for journal fields
 HBFS_SB_JRNL_STATE   equ 40          ; dword: 0=clean 1=transaction-in-progress
 HBFS_SB_JRNL_PTR     equ 44          ; dword: next journal sector index (0 = first)

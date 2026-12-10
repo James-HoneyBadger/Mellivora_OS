@@ -904,6 +904,10 @@ hbfs_journal_epoch: resd 1      ; current transaction epoch (stamped into record
 ; state and rolling back to it would leave the entry and the bitmap disagreeing.
 hbfs_journal_logged:   resd 16
 hbfs_journal_n_logged: resd 1
+; Target LBAs collected by the two-pass recovery scan, in journal order. The
+; scan must classify the whole log before it undoes anything, and the payload
+; for each slot is re-read from (2 * index + 1) sectors into the journal.
+hbfs_journal_undo:     resd 16
 ; 1 KB of private journal scratch: 512-byte record header + 512-byte pre-image.
 ; It must NOT alias hbfs_block_buf: callers log the very buffer they are about
 ; to write, so logging through a shared scratch page would destroy the payload.
