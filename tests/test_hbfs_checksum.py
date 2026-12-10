@@ -106,9 +106,9 @@ def main():
         # offset 80 is part of the v3 layout now, while the v4 checksum fields
         # (offsets 60..79) must still be absent.
         v3 = populate.create_superblock(3)
-        check("v3 magic and version field unchanged",
+        check("v3 magic and version field",
               struct.unpack_from("<I", v3, 0)[0] == 0x48424653
-              and struct.unpack_from("<I", v3, 4)[0] == 1)
+              and struct.unpack_from("<I", v3, 4)[0] == 3)
         check("v3 leaves the v4 header area alone",
               not any(v3[32:populate.HBFS4_OFF_CHECKSUM + 4]))
         check("v3 carries the volume label and nothing else",

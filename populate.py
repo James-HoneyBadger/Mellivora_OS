@@ -144,7 +144,7 @@ def lba_to_offset(lba):
 # ---------------------------------------------------------------------------
 # Incremental populate cache
 # ---------------------------------------------------------------------------
-_CACHE_FILE = ".populate_cache"
+_CACHE_FILE = os.environ.get("HBFS_POPULATE_CACHE", ".populate_cache")
 
 
 def _load_cache():
@@ -238,9 +238,10 @@ def stamp_run_checksum(run):
 def create_superblock(version=3, features=None, generation=0):
     """Create an HBFS superblock: v3 for the images, v4 on request.
 
-    v3 writes the version field as 1 - every v3 image ever built says 1 there,
-    and the magic is what actually identifies the version - so this stays
-    byte-for-byte what it has always produced. v4 writes 4, the feature and
+    v3 writes the version field as 3, matching what the kernel's own
+    hbfs_format writes: the kernel enables the write-ahead journal for any
+    version >= 2, so a v3 volume that claims version 1 would be mounted as a
+    v1 volume and run without crash recovery. v4 writes 4, the feature and
     generation words, the high halves of the 64-bit block counters and a
     CRC-32C over the sector with the checksum field read as zero.
 
@@ -257,7 +258,7 @@ def create_superblock(version=3, features=None, generation=0):
     sb = bytearray(SECTOR_SIZE)
     struct.pack_into('<I', sb, 0,
                      HBFS_MAGIC if version == 3 else HBFS4_MAGIC)  # Magic
-    struct.pack_into('<I', sb, 4, 1 if version == 3 else 4)  # Version
+    struct.pack_into('<I', sb, 4, 3 if version == 3 else 4)  # Version
     struct.pack_into('<I', sb, 8, TOTAL_BLOCKS)  # Total blocks
     struct.pack_into('<I', sb, 12, TOTAL_BLOCKS)  # Free (update)
     struct.pack_into('<I', sb, 16, HBFS_ROOT_DIR_START)
@@ -340,9 +341,9 @@ HBFS_BITMAP_SECTS = HBFS_BITMAP_BLOCKS * SECTORS_PER_BLOCK
 class FSImage:
     """Manages an HBFS filesystem image with subdirectory support."""
 
-    def __init__(self, image_path, version=3):
+    def __init__(self, image_path, version=None):
         self.image_path = image_path
-        self.version = version
+        self.version = 3 if version is None else version
         # The volume may only claim the blocks the image can actually hold, so
         # a smaller image stays consistent instead of pointing past its end.
         global TOTAL_BLOCKS
@@ -368,8 +369,21 @@ class FSImage:
         existing_sb = self.img.read(SECTOR_SIZE)
         if len(existing_sb) == SECTOR_SIZE:
             magic = struct.unpack_from('<I', existing_sb, 0)[0]
-            version = struct.unpack_from('<I', existing_sb, 4)[0]
-            if magic == self._magic and version >= 1:
+            stored_version = struct.unpack_from('<I', existing_sb, 4)[0]
+            detected = (3 if magic == HBFS_MAGIC and 1 <= stored_version <= 3
+                        else 4 if magic == HBFS4_MAGIC and stored_version == 4
+                        else None)
+            if detected is not None:
+                if version is not None and version != detected:
+                    self.img.close()
+                    raise SystemExit(
+                        f"Error: existing HBFS format {detected} differs from requested "
+                        f"format {version}; explicit migration is required")
+                self.version = detected
+            elif any(existing_sb):
+                self.img.close()
+                raise SystemExit("Error: unrecognized filesystem format; refusing to overwrite")
+            if detected is not None:
                 self.preserve_mode = True
                 self.sb = bytearray(existing_sb)
 
@@ -1172,7 +1186,7 @@ def main():
         sys.exit(1)
 
     args = list(sys.argv[1:])
-    version = 3
+    version = None
     if '--version' in args:
         i = args.index('--version')
         try:
