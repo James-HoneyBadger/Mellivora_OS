@@ -201,6 +201,7 @@ hbfs_init:
         jne  .hbfs_journal_clean    ; state=0: clean, skip recovery
         ; Dirty journal: replay UNDO log (restore pre-images)
         call hbfs_journal_recover
+        jc .read_error
 .hbfs_journal_clean:
         mov  dword [hbfs_journal_dirty], 0
 .hbfs_v1_mount:
@@ -290,6 +291,7 @@ hbfs_init:
         test eax, HBFS4_FEATURE_JOURNAL
         jz   .v4_dirty              ; cannot replay a log it does not claim
         call hbfs_journal_recover
+        jc .read_error
 .v4_journal_clean:
         mov  dword [hbfs_journal_dirty], 0
 
@@ -1219,6 +1221,7 @@ hbfs_journal_abort:
 
 .hja_replay:
         call hbfs_journal_recover
+        jc   .hja_recovery_failed
         ; The rollback put the logged copies back on disk. The resident
         ; superblock and bitmap still carry what the undone transaction did to
         ; them - the freed blocks, the raised free count - so both are stale:
@@ -1246,6 +1249,14 @@ hbfs_journal_abort:
         popad
 .hja_done:
         ret
+.hja_recovery_failed:
+        ; Leave the dirty disk for a later recovery. Refuse further writes.
+        mov dword [hbfs_read_only], 1
+        mov dword [hbfs_bitmap_valid], 0
+        mov dword [dir_cache_lba], -1
+        popad
+        stc
+        ret
 
 ;-----------------------------------------------------------------------
 ; hbfs_journal_recover — replay UNDO log after unclean shutdown
@@ -1268,7 +1279,7 @@ hbfs_journal_recover:
         mov  ecx, 1
         lea  edi, [hbfs_jrnl_buf]           ; 1 KB private scratch
         call ata_read_sectors
-        jc   .hjr_done                     ; read error — stop recovery
+        jc   .hjr_fail                     ; retain dirty journal on I/O error
 
         ; Check magic
         cmp  dword [hbfs_jrnl_buf], HBFS_JRNL_MAGIC
@@ -1319,7 +1330,7 @@ hbfs_journal_recover:
         mov  ecx, 1
         lea  edi, [hbfs_jrnl_buf + 512]      ; read destination
         call ata_read_sectors
-        jc   .hjr_next              ; read error on data — skip
+        jc   .hjr_fail              ; do not silently lose a pre-image
 
         ; A record is only trustworthy if its payload matches the checksum in
         ; its header. A torn write (header landed, payload did not) would
@@ -1334,7 +1345,7 @@ hbfs_journal_recover:
         call crc32c
         pop  edx
         cmp  eax, edx
-        jne  .hjr_done              ; torn record — stop here, restore nothing
+        jne  .hjr_fail              ; refuse a torn pre-image
 .hjr_crc_ok:
 
         ; Restore original content to target LBA
@@ -1342,12 +1353,21 @@ hbfs_journal_recover:
         mov  ecx, 1
         mov  esi, hbfs_jrnl_buf + 512
         call ata_write_sectors
+        jc   .hjr_fail
 
 .hjr_next:
         inc  ebx
         jmp  .hjr_scan
 
 .hjr_done:
+        ; Reload the restored superblock before clearing the journal. The
+        ; entry-time buffer can contain the modified free-block count.
+        mov  eax, HBFS_SUPERBLOCK_LBA
+        mov  ecx, 1
+        mov  edi, hbfs_super_buf
+        call ata_read_sectors
+        jc   .hjr_fail
+        mov  dword [hbfs_bitmap_valid], 0
         ; Reset journal state
         mov  dword [hbfs_super_buf + HBFS_SB_JRNL_STATE], 0
         mov  dword [hbfs_super_buf + HBFS_SB_JRNL_PTR],   0
@@ -1358,8 +1378,14 @@ hbfs_journal_recover:
         ; Anything replayed came from disk, so the cached directory is stale.
         mov  dword [dir_cache_lba], -1
         call hbfs_write_superblock
+        jc   .hjr_fail
 
         popad
+        clc
+        ret
+.hjr_fail:
+        popad
+        stc
         ret
 .hjr_target: dd 0
 ; Returns: CF set on read error

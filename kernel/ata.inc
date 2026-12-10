@@ -293,11 +293,20 @@ ata_write_sectors_raw:
         pop ecx
         loop .write_loop
 
-        ; Flush cache once after all sectors written
+        ; Finish the final data phase before issuing another command.
+        ; Journal callers rely on successful writes being durable: neither
+        ; a failed data command nor a failed flush may report success.
+        call ata_wait_ready
+        jc .werror_complete
+        test al, ATA_SR_ERR | ATA_SR_DRQ | 0x20 ; ERR, DRQ, device fault
+        jnz .werror_complete
         mov dx, ATA_CMD
         mov al, ATA_CMD_FLUSH
         out dx, al
         call ata_wait_ready
+        jc .werror_complete
+        test al, ATA_SR_ERR | ATA_SR_DRQ | 0x20
+        jnz .werror_complete
 
         popad
         clc
@@ -305,6 +314,7 @@ ata_write_sectors_raw:
 
 .werror:
         pop ecx
+.werror_complete:
         popad
         stc
         ret
