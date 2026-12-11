@@ -67,27 +67,34 @@ if [[ -d "$ROOT/docs" ]]; then
   cp "$ROOT/docs"/*.md "$WORK/tree/docs/" 2>/dev/null || true
 fi
 
-info "Building $OUTPUT"
-rm -f "$OUTPUT"
+# Build beside the output and move it into place only after it verifies. The
+# old recipe deleted $OUTPUT first, so a build that failed half-way left no
+# disc where a qualified one used to be, and a build that failed after writing
+# replaced qualified bytes with an unverified image.
+STAGE="$OUTPUT.tmp-$$"
+trap 'rm -rf "$WORK"; rm -f "$STAGE"' EXIT
+
+info "Building $STAGE"
 xorriso -as mkisofs \
   -R -J -iso-level 3 \
   -V MELLIVORA_LIVE \
   -A "Mellivora OS live" \
   -b boot/liveboot.bin -no-emul-boot -boot-load-size 4 \
-  -o "$OUTPUT" "$WORK/tree" >/dev/null 2>&1
+  -o "$STAGE" "$WORK/tree" >/dev/null 2>&1
 
-[[ -f "$OUTPUT" ]] || die "xorriso did not produce $OUTPUT"
+[[ -f "$STAGE" ]] || die "xorriso did not produce $STAGE"
 
 if [[ "$VERIFY" -eq 1 ]]; then
   info "Verifying the ISO"
-  TORITO=$(xorriso -indev "$OUTPUT" -report_el_torito plain 2>&1)
+  TORITO=$(xorriso -indev "$STAGE" -report_el_torito plain 2>&1)
   grep -q "El Torito" <<<"$TORITO" || die "no El Torito boot record"
-  LISTING=$(xorriso -indev "$OUTPUT" -find / 2>&1)
+  LISTING=$(xorriso -indev "$STAGE" -find / 2>&1)
   grep -q "/KERNEL.BIN" <<<"$LISTING" || die "KERNEL.BIN missing"
   grep -q "/LIVE.ARC" <<<"$LISTING" || die "LIVE.ARC missing"
   ok "El Torito record, kernel and archive verified"
 fi
 
+mv -f "$STAGE" "$OUTPUT"
 ISO_BYTES=$(wc -c < "$OUTPUT")
 echo
 ok "live ISO ready: $OUTPUT"

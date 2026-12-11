@@ -25,6 +25,8 @@ Usage:
     tools/live_iso.py validate   --iso PATH [--no-capacity]
     tools/live_iso.py publish    [--clean] [--keep N] [--no-capacity]
     tools/live_iso.py status     [--json]
+    tools/live_iso.py verify-published
+    tools/live_iso.py gate-image --out-dir DIR
     tools/live_iso.py watch      [--debounce SECONDS] [--interval SECONDS]
     tools/live_iso.py watch      --stop
     tools/live_iso.py fingerprint
@@ -55,6 +57,7 @@ STATE = ROOT / ".build" / "live-iso"
 CANDIDATES = STATE / "candidates"
 GENERATIONS = STATE / "generations"
 LOGS = STATE / "logs"
+GATES_ROOT = STATE / "gates"
 LOCK_PATH = STATE / "publish.lock"
 WATCH_PID = STATE / "watch.pid"
 WATCH_STATE = STATE / "watch.json"
@@ -564,6 +567,103 @@ def _published_manifest() -> dict | None:
     return None
 
 
+def verify_published() -> dict:
+    """Prove the three published files describe the same bytes.
+
+    A published disc whose checksum or manifest disagrees with the image is not
+    a disc at all: some later build replaced the bytes and left the provenance
+    behind. Callers that are about to boot it, package it or copy it call this
+    first and refuse rather than use the wrong artifact.
+    """
+    if not PUBLISHED_ISO.is_file():
+        raise LifecycleError("no published live ISO at %s" % PUBLISHED_ISO, EXIT_PRECONDITION)
+    digest = sha256_file(PUBLISHED_ISO)
+    size = PUBLISHED_ISO.stat().st_size
+    if size <= 0:
+        raise LifecycleError("published live ISO is empty: %s" % PUBLISHED_ISO, EXIT_PRECONDITION)
+    if not PUBLISHED_SUM.is_file():
+        raise LifecycleError(
+            "published live ISO has no checksum file (%s)" % PUBLISHED_SUM.name,
+            EXIT_PRECONDITION,
+        )
+    recorded = PUBLISHED_SUM.read_text(encoding="utf-8").split()
+    if not recorded:
+        raise LifecycleError("checksum file is empty: %s" % PUBLISHED_SUM.name, EXIT_PRECONDITION)
+    if recorded[0].lower() != digest:
+        raise LifecycleError(
+            "published live ISO does not match its checksum: image %s, %s says %s"
+            % (digest, PUBLISHED_SUM.name, recorded[0]),
+            EXIT_PRECONDITION,
+        )
+    manifest = _published_manifest()
+    if manifest is None:
+        raise LifecycleError(
+            "published live ISO has no readable manifest (%s)" % PUBLISHED_MANIFEST.name,
+            EXIT_PRECONDITION,
+        )
+    iso_field = manifest.get("iso") or {}
+    if iso_field.get("sha256") != digest:
+        raise LifecycleError(
+            "published live ISO does not match its manifest: image %s, manifest says %s"
+            % (digest, iso_field.get("sha256")),
+            EXIT_PRECONDITION,
+        )
+    if iso_field.get("size_bytes") not in (None, size):
+        raise LifecycleError(
+            "published live ISO size disagrees with its manifest: %d vs %s"
+            % (size, iso_field.get("size_bytes")),
+            EXIT_PRECONDITION,
+        )
+    if not (manifest.get("source") or {}).get("commit"):
+        raise LifecycleError(
+            "published manifest does not name the source commit", EXIT_PRECONDITION
+        )
+    return {"iso": PUBLISHED_ISO, "sha256": digest, "size": size, "manifest": manifest}
+
+
+def gate_image(out_root: Path) -> Path:
+    """Return a read-only copy for the gates to boot.
+
+    The gates must never build into, or write to, the published path: a test
+    that rebuilds the disc replaces qualified bytes with an unqualified build
+    and leaves the checksum and manifest describing a file that no longer
+    exists. So a published disc is verified and copied aside, and a tree with
+    no published disc builds a candidate that the published path never sees.
+    """
+    out_root = Path(out_root)
+    if PUBLISHED_ISO.is_file():
+        info = verify_published()
+        digest = info["sha256"]
+        target = out_root / "current" / PUBLISHED_ISO.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.is_file() or sha256_file(target) != digest:
+            tmp = target.with_name(target.name + ".tmp-%d" % os.getpid())
+            shutil.copyfile(PUBLISHED_ISO, tmp)
+            os.replace(tmp, target)
+        target.chmod(0o444)
+        if sha256_file(target) != digest:
+            raise LifecycleError(
+                "gate copy does not match the published image", EXIT_PRECONDITION
+            )
+        say(":: gate image %s (published, sha256 %s)" % (target, digest[:16]))
+        return target
+
+    require_tools(with_qemu=False)
+    candidate, record, archive = build_candidate(clean=False)
+    archive.unlink(missing_ok=True)
+    digest = sha256_file(candidate)
+    target = out_root / "current" / PUBLISHED_ISO.name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(target.name + ".tmp-%d" % os.getpid())
+    shutil.copyfile(candidate, tmp)
+    os.replace(tmp, target)
+    target.chmod(0o444)
+    candidate.unlink(missing_ok=True)
+    say(":: gate image %s (built for a tree with no published disc, sha256 %s)"
+        % (target, digest[:16]))
+    return target
+
+
 def publish(*, clean: bool, keep: int, capacity: bool) -> int:
     require_tools(with_qemu=True)
     assert_live_iso_overridable()
@@ -930,6 +1030,12 @@ def main(argv: list[str] | None = None) -> int:
     p_watch.add_argument("--clean", action="store_true")
     p_watch.add_argument("--no-capacity", action="store_true")
 
+    sub.add_parser("verify-published",
+                   help="prove the published ISO, checksum and manifest agree")
+    p_gate = sub.add_parser("gate-image",
+                            help="copy (or build) a read-only image for the gates to boot")
+    p_gate.add_argument("--out-dir", default=str(GATES_ROOT))
+
     sub.add_parser("fingerprint", help="print the current source fingerprint")
 
     args = parser.parse_args(argv)
@@ -937,6 +1043,17 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "fingerprint":
             print(json.dumps(source_fingerprint(), indent=2))
+            return EXIT_OK
+        if args.command == "verify-published":
+            info = verify_published()
+            say("verified    %s" % info["iso"])
+            say("  sha256    %s" % info["sha256"])
+            say("  size      %d bytes" % info["size"])
+            src = info["manifest"].get("source") or {}
+            say("  source    %s@%s" % (src.get("branch"), (src.get("commit") or "")[:12]))
+            return EXIT_OK
+        if args.command == "gate-image":
+            print(gate_image(Path(args.out_dir).resolve()))
             return EXIT_OK
         if args.command == "status":
             return status(args.json)
@@ -960,6 +1077,8 @@ def main(argv: list[str] | None = None) -> int:
             iso = Path(args.iso).resolve()
             if not iso.is_file():
                 raise LifecycleError("ISO not found: %s" % iso)
+            if iso == PUBLISHED_ISO.resolve():
+                verify_published()
             before = sha256_file(iso)
             results = validate_iso(iso, capacity=not args.no_capacity, tag="manual")
             after = sha256_file(iso)

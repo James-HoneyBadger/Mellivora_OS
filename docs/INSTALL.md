@@ -247,8 +247,10 @@ make live-status      # published hash, manifest and freshness
 
 `make live-publish` runs the live, install, EHCI-keyboard and capacity gates
 against the exact bytes it then publishes, and leaves the published disc
-untouched if any gate fails. The manual `make live` build is still available
-for development. See [LIVE_INSTALL_DESIGN.md](LIVE_INSTALL_DESIGN.md) and
+untouched if any gate fails. `make check-live`, `make check-install` and
+`make check-ehci-kbd` boot a read-only copy of the published disc and never
+rebuild it; `make live` refuses to overwrite a disc that has a manifest, so a
+qualified artifact cannot be replaced by accident. See [LIVE_INSTALL_DESIGN.md](LIVE_INSTALL_DESIGN.md) and
 [LIVE_ISO_LIFECYCLE.md](LIVE_ISO_LIFECYCLE.md).
 
 To build a disc whose bytes are reproducible (the same sources always produce

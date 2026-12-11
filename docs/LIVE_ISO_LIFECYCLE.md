@@ -94,6 +94,42 @@ with the build and gates injected, so it needs no hypervisor. It also
 proves a tree that moves between the first and second fingerprint is refused
 rather than promoted, and `make check` runs it.
 
+## Testing never touches the published disc
+
+The QEMU gates used to depend on the `live` build target, so running
+`make check-live` rebuilt `mellivora-live.iso` in place. A qualified disc -
+with a manifest and checksum describing it - was replaced by an unqualified
+build whose only difference was its build timestamp, and the checksum on disk
+then described a file that no longer existed. That is a real failure of this
+lifecycle, and it is what the targets below exist to prevent.
+
+- `make live-gate-image` (`live_iso.py gate-image`) verifies the published set
+  and copies the image, read-only, to
+  `.build/live-iso/gates/current/mellivora-live.iso`. The gates boot that copy.
+  - A published image whose checksum or manifest disagrees is a refusal, not a
+    rebuild: nothing that consumes the artifact should ever be handed bytes the
+    provenance does not describe.
+  - A tree with no published disc at all builds a candidate into the same
+    read-only path. The published path is never written by a test.
+  - A tampered gate copy is replaced from the published image on the next run.
+- `make check-live-artifact` (`live_iso.py verify-published`) proves the three
+  published files describe the same bytes: the image's hash matches
+  `mellivora-live.iso.sha256` and the manifest's `iso.sha256`/`iso.size_bytes`,
+  and the manifest names the source commit. `make check-live-iso` runs it too
+  whenever any of the three files exists.
+- `install/tools/build_live_iso.sh` builds beside the output and moves it into
+  place only after the El Torito record, kernel and archive verify, so a failed
+  build leaves the previous disc exactly as it was instead of deleting it.
+- `make live` refuses to replace `mellivora-live.iso` while a manifest exists.
+  Use `make live-publish` to replace a published disc, or
+  `LIVE_ALLOW_OVERWRITE=1` for a scratch build that is not meant to be shipped.
+
+`tests/test_live_iso.py` pins each of these: `make -n check-live`,
+`check-install` and `check-ehci-kbd` may not mention the ISO builder or the
+published path; an inconsistent published set is refused; the gate copy is
+read-only and is replaced when tampered; and a build without inputs leaves the
+previous disc and no staging file behind.
+
 ## Automatic triggers
 
 Three supported ways to keep the disc in step with the source, in increasing

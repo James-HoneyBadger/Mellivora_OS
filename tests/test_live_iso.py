@@ -327,6 +327,135 @@ def test_success_promotes_and_keeps_history() -> None:
               not [p for p in tmp.iterdir() if p.name.startswith(".mellivora-live.iso.tmp")])
 
 
+def _published_set(tmp: Path, kw: dict, *, image=b"ISO-BYTES", sum_text=None,
+                   manifest=None) -> None:
+    kw["PUBLISHED_ISO"].write_bytes(image)
+    digest = sha(kw["PUBLISHED_ISO"])
+    kw["PUBLISHED_SUM"].write_text(
+        (sum_text if sum_text is not None else digest + "  mellivora-live.iso\n"),
+        encoding="utf-8")
+    payload = manifest if manifest is not None else {
+        "iso": {"sha256": digest, "size_bytes": len(image)},
+        "source": {"commit": "a" * 40, "branch": "test"},
+    }
+    kw["PUBLISHED_MANIFEST"].write_text(json.dumps(payload), encoding="utf-8")
+
+
+def test_published_set_must_agree() -> None:
+    print("the published set must describe the same bytes")
+    with tempfile.TemporaryDirectory() as tmpname:
+        tmp = Path(tmpname)
+        kw = layout(tmp)
+        with patched(**kw):
+            _published_set(tmp, kw)
+            info = li.verify_published()
+            check("an agreeing set verifies", info["sha256"] == sha(kw["PUBLISHED_ISO"]))
+
+            _published_set(tmp, kw, sum_text="0" * 64 + "  mellivora-live.iso\n")
+            try:
+                li.verify_published()
+                check("a checksum that disagrees is refused", False)
+            except li.LifecycleError as exc:
+                check("a checksum that disagrees is refused", "checksum" in str(exc), str(exc))
+
+            _published_set(tmp, kw, manifest={
+                "iso": {"sha256": "1" * 64, "size_bytes": 9},
+                "source": {"commit": "a" * 40},
+            })
+            try:
+                li.verify_published()
+                check("a manifest that disagrees is refused", False)
+            except li.LifecycleError as exc:
+                check("a manifest that disagrees is refused", "manifest" in str(exc), str(exc))
+
+            _published_set(tmp, kw, manifest={"iso": {}, "source": {}})
+            try:
+                li.verify_published()
+                check("a manifest with no source commit is refused", False)
+            except li.LifecycleError as exc:
+                check("a manifest with no source commit is refused",
+                      "source commit" in str(exc) or "manifest" in str(exc), str(exc))
+
+            kw["PUBLISHED_SUM"].unlink()
+            _published_set(tmp, kw)
+            kw["PUBLISHED_SUM"].unlink()
+            try:
+                li.verify_published()
+                check("a published image with no checksum file is refused", False)
+            except li.LifecycleError as exc:
+                check("a published image with no checksum file is refused",
+                      "checksum file" in str(exc), str(exc))
+
+
+def test_gate_image_is_a_read_only_copy() -> None:
+    print("the gates boot a read-only copy")
+    with tempfile.TemporaryDirectory() as tmpname:
+        tmp = Path(tmpname)
+        kw = layout(tmp)
+        out = tmp / ".build" / "live-iso" / "gates"
+        with patched(**kw):
+            _published_set(tmp, kw)
+            digest = sha(kw["PUBLISHED_ISO"])
+            image = li.gate_image(out)
+            check("the gate image is a copy of the published bytes",
+                  image.is_file() and sha(image) == digest)
+            check("the gate image is read-only",
+                  (image.stat().st_mode & 0o222) == 0,
+                  oct(image.stat().st_mode))
+            check("the published path is untouched", sha(kw["PUBLISHED_ISO"]) == digest)
+
+            # A run that follows must be able to rebuild the copy.
+            image.chmod(0o644)
+            image.write_bytes(b"tampered")
+            again = li.gate_image(out)
+            check("a tampered gate copy is replaced from the published image",
+                  sha(again) == digest)
+
+            # An inconsistent published set blocks the gates instead of
+            # quietly building something else.
+            kw["PUBLISHED_SUM"].write_text("0" * 64 + "  mellivora-live.iso\n",
+                                           encoding="utf-8")
+            try:
+                li.gate_image(out)
+                check("an inconsistent published set refuses the gates", False)
+            except li.LifecycleError as exc:
+                check("an inconsistent published set refuses the gates",
+                      "checksum" in str(exc), str(exc))
+
+
+def test_gates_do_not_build_the_published_disc() -> None:
+    print("no quality gate builds the published disc")
+    proc = subprocess.run(["make", "-n", "check-live", "check-install", "check-ehci-kbd"],
+                          cwd=ROOT, capture_output=True, text=True)
+    text = proc.stdout + proc.stderr
+    check("make -n succeeds", proc.returncode == 0, text[-300:])
+    check("a gate never rebuilds the live ISO", "build_live_iso.sh" not in text,
+          "the gate recipe still builds the disc")
+    check("a gate boots the read-only gate image",
+          ".build/live-iso/gates/current/mellivora-live.iso" in text, text[-300:])
+    check("a gate never writes the published path",
+          "--iso mellivora-live.iso" not in text, text[-300:])
+
+
+def test_build_failure_keeps_the_previous_disc() -> None:
+    print("a failed live build keeps the previous disc")
+    with tempfile.TemporaryDirectory() as tmpname:
+        tmp = Path(tmpname)
+        out = tmp / "mellivora-live.iso"
+        out.write_bytes(b"QUALIFIED")
+        proc = subprocess.run(
+            ["bash", str(ROOT / "install" / "tools" / "build_live_iso.sh"),
+             "--kernel", str(tmp / "missing-kernel.bin"),
+             "--archive", str(tmp / "missing-live.arc"),
+             "--out", str(out)],
+            capture_output=True, text=True)
+        check("a build without inputs fails", proc.returncode != 0)
+        check("the qualified disc is still there, unchanged",
+              out.read_bytes() == b"QUALIFIED")
+        leftovers = [p.name for p in tmp.iterdir() if p.name != "mellivora-live.iso"]
+        check("no staging file is left behind", leftovers == [], repr(leftovers))
+
+
 def main() -> int:
     test_fingerprint_tracks_content_and_deletion()
     test_lock_is_exclusive()
@@ -334,6 +463,10 @@ def main() -> int:
     test_failure_leaves_published_image_untouched()
     test_source_change_during_run_is_refused()
     test_success_promotes_and_keeps_history()
+    test_published_set_must_agree()
+    test_gate_image_is_a_read_only_copy()
+    test_gates_do_not_build_the_published_disc()
+    test_build_failure_keeps_the_previous_disc()
     if FAILED:
         print(f"live iso lifecycle: {FAILED} check(s) failed")
         return 1
