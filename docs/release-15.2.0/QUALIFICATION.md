@@ -1,14 +1,15 @@
 # 15.2.0 qualification ledger
 
-Status: HOLD. Setup only; no integrated build has passed.
+Status: HOLD. Local qualification is green on `8bda852`; GitHub CI, the UTM
+human matrix and maintainer approval are outstanding.
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
 | 01 source integration | Complete | Merge `8e5ebbc`; five conflicts resolved; host suites and guest boot clean |
-| 02 filesystem | In progress | Root cause reproduced on 4a222bf; commit-failure propagation repaired; sett/durability/v4 gates pass |
-| 03 strict regression | Pending | Not started |
-| 04 installer | Pending | Older ISO passes four automated gates; independent UTM pending |
-| 05 release | Pending | No tag, publication or final artifact |
+| 02 filesystem | Complete | Root cause reproduced on 4a222bf; commit-failure propagation repaired; new disk-fault gate; sett/durability/v4 gates pass |
+| 03 strict regression | Complete (local) | `make check-strict` exit 0 on `8bda852`, no skips; GitHub CI not run |
+| 04 installer | Complete (automated) | Live/install/EHCI/capacity gates on the published bytes; UTM human matrix NOT TESTED |
+| 05 release | HOLD | Local artifacts built and verified on `8bda852`; no tag, upload or publication |
 
 Append dated entries with source commit, exact command, exit status, actual results, artifact/log paths, and blockers. Do not replace historical failures with a green summary.
 
@@ -179,3 +180,113 @@ Append dated entries with source commit, exact command, exit status, actual resu
 - Not tested: the UTM human matrix in docs/live-install-utm-acceptance.md.
   It is a checklist for a human on a real UTM machine; nothing in this run
   observed it, so every row stays NOT TESTED.
+
+## Phase 03 — integrated regression, final run (2026-12-11)
+
+- Final tree `8bda852`, clean `make image-rebuild` (395 entries, strict fsck
+  clean), then `make check-strict` = `make -j1 check CHECK_ALLOW_SKIP=0`.
+- **Exit 0**, 3409 PASS lines, 0 FAIL, 0 SKIP. Every gate `make check` names ran:
+  build, parity, C module, samples, boot, runtime (serial, syscalls, fork/exec,
+  VFS, signals, COW, x87/SSE, C module, desktop, heap, mmap, PE loader),
+  two-VM, loader, crypt, capacity, guest latency against the p4 baseline, heap,
+  desktop, BHive, USB, streams, compress, volume, ACL, snapshot, durability
+  (8 power-cut iterations), disk-fault (positions 0..12 E, 13 O, 14 E, 15..25 O,
+  strict fsck clean), Sett crash (18 points, none mixed), repair, SMP soak,
+  fsck, HBFS checksum/extents/journal, hbpkg, multi-device (21/21), live ISO
+  lifecycle rules, live boot, install, EHCI keyboard.
+- `make check-journal-crash` (10 000 iterations) PASS on the same source.
+- Two strict runs before this one failed at `check-repair`; the cause and the
+  fix are recorded below. The failures are not removed from this record.
+
+### check-repair: what failed and why (recorded, fixed)
+
+- First strict run (`74643c0`): `the repair survives a reboot` failed with
+  `repair entries 397 blocks 2728 leaks 0 shared 0 bad 0 lost 1` /
+  `REPAIR_ISSUES` where `REPAIR_CLEAN ... lost 0` was required. Five isolated
+  runs and a three-gate sequence passed on the same source.
+- Second strict run (`cc234dd`): identical failure, identical counts.
+- Reproduced deterministically on the image state the failing run left behind.
+  The fixture freed block 500 (a live file's block) in the bitmap and then ran
+  `repair fix`. The guest writes its own state during that boot and allocation
+  takes the lowest free block, which was then 500: `/bin/basic` and `/sett.bak`
+  ended up sharing it. `repair` then reported `shared 1` in `repair fix` (its
+  arithmetic cannot see a duplicate when the bitmap also had that block marked
+  free) and rebuilt the bitmap, leaving a doubly-owned block that offline fsck
+  rejects; the second check saw the second claim as `lost 1`.
+- Fix (`8bda852`): the fixture frees the *last* block the volume has allocated
+  instead of a fixed early one, so a boot-time write cannot reach it before
+  `repair` looks. Assertions are unchanged. Verified on the failing image state
+  and three more times.
+- Residual product gap, not fixed: `repair`'s `shared` count is computed as
+  `claims - (allocated - leaks + missing)`, which under-reports two entries
+  naming a block that the bitmap also had marked free. The tool reported
+  `shared 1`, then `REPAIR_FIXED`, on a volume offline fsck reports as
+  `block 500 owned by both '/bin/basic' and '/sett.bak'`. Nothing in the suite
+  depends on this any more, but a doubly-owned volume should not be called
+  fixed.
+
+## Phase 05 — release package (2026-12-11, HOLD)
+
+### Decision: v4 is not the new-install default
+
+- The kernel formatter writes a v3 volume (`HBFS_VERSION_V3`), and a v4 volume
+  is formatted by `populate.py --version 4` and mounted read-write only when
+  its feature word sets the journal bit. Making v4 the default for new installs
+  is a format change to the formatter, not a qualification step, and the
+  maintainer plan forbids new features in this work package.
+- v4 is qualified for explicit use: mount, refusal, 8/8 checksum regions,
+  fragmented and inline files, extent create/truncate/delete, descriptor I/O,
+  program loader over a run list, writer, reformat, read-only refusal,
+  corrupted-superblock refusal (`tests/test_v4_mount.py`) and guest
+  fault/recovery cycles (`tests/test_hbfs_v4_recovery.py`) all pass.
+- v3 features on a corrected version-3 image pass: streams, ACL, compress,
+  snapshot, volume, repair, crypt.
+- No automatic upgrade of an existing volume; `populate.py` refuses a
+  cross-format request without writing.
+
+### Local release candidate
+
+Built in a fresh clone of commit `8bda852` (`git clone --no-hardlinks`,
+`git checkout 8bda852`, `make full`, strict fsck clean, `validate-version`
+PASS), not in the working tree, so no stale build product could be packaged.
+
+| Artifact | Size (bytes) | SHA-256 |
+| --- | --- | --- |
+| `mellivora.iso` | 269 768 704 | `458d36701aeda9a195a6122e047d859e1f192a5a9c5cf5daea7829538517c0a7` |
+| `mellivora-lite.iso` | 68 442 112 | `0997aad67451c3d7b2efa7e499d41fa9f00216b5feca8d802b8b41d03acac181` |
+| `mellivora-live.iso` | 16 338 944 | `38e3dbbc272b14ced4efc5cc8cd8bfe5653b9576b260b59ab1a6850cd8d38267` |
+| `mellivora.iso.gz` | 1 403 747 | `114702621abf00ba1b65bd54f3798699e892feee942d540e169f4f7b0505a8b7` |
+| `mellivora-lite.iso.gz` | 1 207 362 | `4ab8da6bb295051629e4200e4472ce090435ce0ecda652666be80f624c2dcd62` |
+| `mellivora-live.iso.gz` | 1 224 502 | `3499fc66a55163a54e13261be6b5b8fc32ae7a01debe8bf9840ec6d1e74df2a0` |
+
+- `SHA256SUMS` covers all six; `mellivora-live.iso.sha256` and
+  `mellivora-live.manifest.json` were written by the publisher. The manifest
+  records `source.commit = 8bda852aa1f15c89ee4cd8e246d2f43add9cc32d`,
+  `dirty: false`, 910 files hashed, fingerprint
+  `410e22e81d2f5775cc9b14c888bdd97ed15b3b51c395ab646e83e1b6d5edb9e4`, and the
+  toolchain (NASM 2.16.03, xorriso 1.5.6.pl02, Python 3.13.6, GNU Make 3.81,
+  i686-elf-gcc 16.1.0, QEMU 10.0.3).
+- Every gzip decompresses to the ISO it names: `gunzip -c | sha256sum` matches
+  the table above for all three.
+- `tests/test_iso.py` (structure), `tests/test_installer_cancel.py` (cancel,
+  disk selection, untouched sectors), `tests/test_installer_verify.py`
+  (mis-addressed write refused) and `tests/test_iso.py --end-to-end` (install
+  onto a blank disk, boot the installed disk) pass on the candidate
+  `mellivora.iso` (39 PASS). The lite disc passes the structure gate.
+- `tools/live_iso.py validate --iso mellivora-live.iso` on those exact bytes:
+  live exit 0 in 97.3 s, install exit 0 in 624.5 s, EHCI exit 0 in 40.7 s,
+  capacity exit 0 in 779.7 s.
+- `tests/test_install.py --iso mellivora-live.iso --keep` installs from the
+  packaged live disc and boots the installed disk; the target it produced
+  passes `tools/fsck_hbfs.py --strict` afterwards
+  (`345 entries, 3383 referenced, 3387 allocated, PASS`).
+
+### Outstanding before publication
+
+- GitHub CI has not run on this branch. The local strict pass is not CI.
+- The UTM human matrix in `docs/live-install-utm-acceptance.md` is NOT TESTED:
+  no human run on UTM was observed in this work.
+- The public 15.1.1 release is untouched; nothing was tagged, pushed or
+  uploaded.
+- Recommendation: **HOLD** until CI is green on this commit and the UTM matrix
+  is completed by the maintainer.
