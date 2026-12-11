@@ -116,6 +116,7 @@ hbfs_init:
         mov dword [hbfs_read_only], 0
         mov dword [hbfs_total_blocks], 0
         mov dword [hbfs_dt_atomic], 1
+        mov dword [hbfs_format_blocks], HBFS_TOTAL_BLOCKS
 
         cmp byte [ata_present], 0
         je .no_disk
@@ -449,9 +450,10 @@ hbfs_format:
         rep stosd
 
         mov edi, hbfs_super_buf
-        mov dword [edi + 8], HBFS_TOTAL_BLOCKS
-        ; The journal area is marked allocated below, so it is not free.
-        mov dword [edi + 12], HBFS_TOTAL_BLOCKS - HBFS_JOURNAL_BLOCKS
+        mov eax, [hbfs_format_blocks]
+        mov [edi + 8], eax                  ; total data blocks
+        sub eax, HBFS_JOURNAL_BLOCKS
+        mov [edi + 12], eax                 ; free blocks (journal reserved)
         mov dword [edi + 16], HBFS_ROOT_DIR_START
         mov dword [edi + 20], HBFS_BITMAP_START
         mov dword [edi + 24], HBFS_DATA_START
@@ -591,7 +593,8 @@ hbfs_format:
         mov  byte  [current_dir_name + 1], 0
         mov  dword [dir_cache_lba],     0xFFFFFFFF
         mov  dword [hbfs_extent_lba],   0
-        mov  dword [hbfs_total_blocks], HBFS_TOTAL_BLOCKS
+        mov  eax, [hbfs_format_blocks]
+        mov  dword [hbfs_total_blocks], eax
         mov  dword [hbfs_read_only],    0
         mov  dword [hbfs_mounted],      1
 

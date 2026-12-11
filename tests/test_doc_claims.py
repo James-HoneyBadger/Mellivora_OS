@@ -116,7 +116,8 @@ def main() -> int:
           "; ".join(errors))
 
     errors = mutate(checker, "built-in count", [
-        ("docs/ROADMAP.md", "136 shell built-ins", "97 shell built-ins")])
+        ("docs/ROADMAP.md", f"{checker.builtin_count(ROOT)} shell built-ins",
+         "97 shell built-ins")])
     check("a stale built-in count is refused",
           any("shell built-ins" in e and "97" in e for e in errors),
           "; ".join(errors))

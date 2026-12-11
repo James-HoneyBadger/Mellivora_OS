@@ -146,6 +146,14 @@ VMA_COFF            equ 36
 BOOTINFO_DRIVE      equ 0x500
 BOOTINFO_MMAP_CNT   equ 0x504
 BOOTINFO_MMAP_PTR   equ 0x508
+BOOTINFO_LIVE       equ 0x50C       ; 1 = booted from live optical media
+BOOTINFO_ARC_BASE   equ 0x510       ; physical address of the live file archive
+BOOTINFO_ARC_SIZE   equ 0x514       ; archive size in bytes
+BOOTINFO_ROOT_BASE  equ 0x518       ; physical address of the RAM root volume
+BOOTINFO_ROOT_SECS  equ 0x51C       ; RAM root size in 512-byte sectors
+BOOTINFO_KERNEL_SIZE equ 0x520      ; kernel image size in bytes (native install
+                                    ; copies the running kernel from memory)
+BOOTINFO_BOOTMODE   equ 0x524       ; byte: 1 = auto-run installer, 2 = diagnostics
 
 ; VGA text mode
 VGA_BASE            equ 0xB8000
@@ -183,7 +191,10 @@ KB_DATA             equ 0x60
 KB_STATUS           equ 0x64
 KB_BUFFER_SIZE      equ 256
 
-; ATA PIO ports (primary)
+; ATA PIO ports (primary). The secondary channel's equivalents are added for
+; the multi-device driver; the primary names stay so callers that only ever
+; addressed the first disk (the DMA path, the legacy port numbers) keep their
+; meaning instead of silently changing device.
 ATA_DATA            equ 0x1F0
 ATA_ERROR           equ 0x1F1
 ATA_SECCOUNT        equ 0x1F2
@@ -194,6 +205,29 @@ ATA_DRIVE           equ 0x1F6
 ATA_CMD             equ 0x1F7
 ATA_STATUS          equ 0x1F7
 ATA_CONTROL         equ 0x3F6
+
+; Secondary ATA PIO ports
+ATA_DATA_SEC        equ 0x170
+ATA_ERROR_SEC       equ 0x171
+ATA_SECCOUNT_SEC    equ 0x172
+ATA_LBA_LO_SEC      equ 0x173
+ATA_LBA_MID_SEC     equ 0x174
+ATA_LBA_HI_SEC      equ 0x175
+ATA_DRIVE_SEC       equ 0x176
+ATA_CMD_SEC         equ 0x177
+ATA_STATUS_SEC      equ 0x177
+ATA_CONTROL_SEC     equ 0x376
+
+; Task-file register offsets from the DATA port base of a channel. The DATA
+; register is base+0, so a device record stores the base and every other
+; register is reached by adding one of these.
+ATA_OFF_ERROR       equ 1
+ATA_OFF_SECCOUNT    equ 2
+ATA_OFF_LBA_LO      equ 3
+ATA_OFF_LBA_MID     equ 4
+ATA_OFF_LBA_HI      equ 5
+ATA_OFF_DRIVE       equ 6
+ATA_OFF_CMD         equ 7
 
 ; ATA commands
 ATA_CMD_READ        equ 0x24           ; READ SECTORS EXT (LBA48)
@@ -826,6 +860,28 @@ kernel_entry:
         call cpu_require_pentium4
         call cpu_report_boot
 
+        ; Live optical boot: the loader left a flag and the addresses of the
+        ; RAM root volume and the file archive at the fixed boot-info block.
+        ; Copy them before anything allocates, and say so on COM1.
+        cmp dword [BOOTINFO_LIVE], 1
+        jne .not_live_boot
+        mov dword [live_mode], 1
+        mov eax, [BOOTINFO_ARC_BASE]
+        mov [live_arc_base], eax
+        mov eax, [BOOTINFO_ARC_SIZE]
+        mov [live_arc_size], eax
+        mov eax, [BOOTINFO_ROOT_BASE]
+        mov [live_root_base], eax
+        mov eax, [BOOTINFO_ROOT_SECS]
+        mov [live_root_sects], eax
+        mov eax, [BOOTINFO_KERNEL_SIZE]
+        mov [live_kernel_size], eax
+        movzx eax, byte [BOOTINFO_BOOTMODE]
+        mov [live_boot_mode], eax
+        mov esi, msg_live_boot
+        call serial_print
+.not_live_boot:
+
         LOGBOOT LOG_INFO, log_cpu
         call tss_init
         call sched_init
@@ -852,12 +908,17 @@ kernel_entry:
 
         ; Drain any stale bytes from the 8042 output buffer so that
         ; enabling interrupts does not deliver a spurious keyboard event.
+        ; A machine without an i8042 may return FFh forever. Bound the
+        ; drain even for a stuck controller: boot must not spin indefinitely.
+        mov ecx, 256
 .drain_8042:
         in al, 0x64
+        cmp al, 0xFF
+        je .drain_done
         test al, 1              ; Output buffer full?
         jz .drain_done
         in al, 0x60             ; Read and discard
-        jmp .drain_8042
+        loop .drain_8042
 .drain_done:
 
         ; Enable interrupts
@@ -869,10 +930,19 @@ kernel_entry:
         ; Initialize filesystem (and the block cache in front of it)
         call blk_cache_init
         call pc_init
+        ; A live boot has no disk to inventory: the RAM root is formatted and
+        ; populated here, and hbfs_init below mounts it through the RAM backend.
+        cmp dword [live_mode], 0
+        je .not_live_fs
+        call live_boot_init
+        LOGBOOT LOG_INFO, log_live
+        jmp .fs_ready
+.not_live_fs:
         ; What is on the disk, before the filesystem is asked: the partition
         ; table is the authority on which volume the superblock should be in.
         call vol_probe
         LOGBOOT LOG_INFO, log_volumes
+.fs_ready:
         call hbfs_init
         LOGBOOT LOG_INFO, log_fs
         call vfs_init
@@ -1064,6 +1134,9 @@ kernel_entry:
 %include "kernel/utf8.inc"
 %include "kernel/hbx.inc"
 %include "kernel/lib.inc"
+%include "kernel/ehci.inc"
+%include "kernel/live.inc"
+%include "kernel/install.inc"
 %include "kernel/tls.inc"
 %include "kernel/pe.inc"
 %include "kernel/sett.inc"

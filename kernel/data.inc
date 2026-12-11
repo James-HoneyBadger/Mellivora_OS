@@ -251,6 +251,9 @@ cmd_sett_str:   db "sett", 0
 cmd_unset_str:  db "unset", 0
 cmd_shutdown_str: db "shutdown", 0
 cmd_reboot_str: db "reboot", 0
+cmd_install_str: db "install", 0
+auto_install_cmd: db "install", 0
+auto_diag_cmd:    db "sysinfo", 0
 cmd_cls_str:    db "cls", 0
 cmd_head_str:   db "head", 0
 cmd_tail_str:   db "tail", 0
@@ -452,6 +455,65 @@ msg_mouse_absent: db "PS/2 mouse not detected.", 0x0A, 0
 msg_vbe_no:     db "VBE/BGA graphics adapter not found.", 0x0A, 0
 msg_ata_ok:     db "  ATA disk:      ", 0
 msg_ata_none:   db "  ATA disk:      not detected", 0x0A, 0
+msg_ata_pri:    db "  IDE primary ", 0
+msg_ata_sec:    db "  IDE secondary ", 0
+msg_ata_master: db "master: ", 0
+msg_ata_slave:  db "slave: ", 0
+msg_ata_type_ata:    db "ATA disk", 0
+msg_ata_type_atapi:  db "ATAPI (CD-ROM)", 0
+msg_ata_type_unknown: db "unknown device", 0
+msg_ata_dev_none:   db "not present", 0x0A, 0
+msg_ata_comma:  db ", ", 0
+msg_ata_big:    db "> 2 TiB", 0
+msg_ata_ambiguous: db "  ATA: several disks hold a filesystem; none selected (ambiguous boot device)", 0x0A, 0
+msg_ata_slots_ser: db "ATA_SLOTS ", 0
+msg_ata_sel_ser:   db "ATA_SELECT dev=", 0
+msg_ata_amb_ser:   db "ATA_AMBIGUOUS", 0x0A, 0
+msg_ata_none_ser:  db "ATA_NONE", 0x0A, 0
+msg_live_root_ser: db "LIVE_ROOT sectors=", 0
+msg_live_small:    db "LIVE: RAM root too small to format", 0x0A, 0
+msg_live_fail:     db "LIVE: root setup failed", 0x0A, 0
+msg_live_crc:      db "LIVE: archive checksum failed", 0x0A, 0
+msg_live_bad:      db "LIVE: archive is corrupt or truncated", 0x0A, 0
+msg_live_ok:       db "LIVE: root populated from archive", 0x0A, 0
+msg_live_boot:     db "LIVE_BOOT", 0x0A, 0
+msg_inst_welcome:  db 0x0A, "  Mellivora OS native installer", 0x0A
+                   db "  This installs the OS onto a real hard disk, file by file.", 0x0A, 0x0A, 0
+msg_inst_welcome_ser: db "INSTALL_START", 0x0A, 0
+msg_inst_no_disk:  db "INSTALL: no supported disks found", 0x0A, 0
+msg_inst_targets_hdr: db "  Supported disks:", 0x0A, 0
+msg_inst_targets_ser: db "INSTALL_TARGETS ", 0
+msg_inst_dev_ser:  db "INSTALL_DEV ", 0
+msg_inst_dash:     db " - ", 0
+msg_inst_mib:      db " MiB", 0
+msg_inst_prompt:   db "Step 1/2 - Enter disk number (or cancel): ", 0
+msg_inst_selected: db "Selected disk:", 0x0A, 0
+msg_inst_empty_confirm: db "No confirmation entered. Type the model or cancel.", 0x0A, 0
+msg_inst_bad_number: db "No such target.", 0x0A, 0
+msg_inst_cancel_word: db "cancel", 0
+msg_inst_cancel:   db "INSTALL: cancelled; no disk changes made.", 0x0A, 0
+msg_inst_confirm:  db "Step 2/2 - ERASE selected disk? Type its model (or cancel): ", 0
+msg_inst_confirm_ser: db "INSTALL_CONFIRM", 0x0A, 0
+msg_inst_mismatch: db "Model does not match - cancelled.", 0x0A, 0
+msg_inst_start:    db "INSTALL_BEGIN", 0x0A, 0
+msg_inst_kern_size: db "INSTALL_KERNEL_SIZE ", 0
+msg_inst_ok:       db 0x0A, "  Installation complete.", 0x0A, 0
+msg_inst_complete: db "  Installation complete. Remove the installation media and press Enter to restart.", 0x0A, 0
+msg_inst_fail:     db 0x0A, "  Installation failed; the disk was not marked bootable.", 0x0A, 0
+msg_inst_small:    db "INSTALL_FAIL: disk too small", 0x0A, 0
+msg_inst_oversize: db "INSTALL_NOTE: disk larger than 2048 MiB; surplus left unallocated", 0x0A, 0
+msg_inst_denied:   db "INSTALL_FAIL: unsupported device", 0x0A, 0
+msg_inst_format_fail: db "INSTALL_FAIL: filesystem format", 0x0A, 0
+msg_inst_boot_fail:   db "INSTALL_FAIL: boot component write", 0x0A, 0
+msg_inst_populate_fail: db "INSTALL_FAIL: file installation", 0x0A, 0
+msg_inst_verify_fail:  db "INSTALL_FAIL: verification", 0x0A, 0
+msg_inst_boot_file:    db "INSTALL_FAIL: boot component missing from archive", 0x0A, 0
+msg_inst_kern_mismatch: db "INSTALL_FAIL: archive kernel differs from the running one", 0x0A, 0
+msg_inst_verified:     db "INSTALL_VERIFIED", 0x0A, 0
+msg_inst_vf_magic:     db "INSTALL_VF: boot sector magic", 0x0A, 0
+msg_inst_vf_stage1:    db "INSTALL_VF: stage1 round-trip", 0x0A, 0
+msg_inst_vf_kernel:    db "INSTALL_VF: kernel round-trip", 0x0A, 0
+msg_inst_vf_fs:        db "INSTALL_VF: filesystem superblock", 0x0A, 0
 msg_shutdown_bar: db "===========================================================", 0x0A, 0
 msg_shutdown:   db "  Shutting down Mellivora OS...", 0x0A, 0
 msg_halt:       db "  System halted. You may power off now.", 0x0A, 0
@@ -866,8 +928,25 @@ kb_write_idx:   resd 1
 kb_shift:       resb 1
 
 ata_present:    resb 1
-ata_total_sectors: resq 1      ; 64-bit LBA48 sector count
+ata_total_sectors: resq 1      ; 64-bit LBA48 sector count of the selected device
 ata_identify_buf: resb 512
+ata_dev_count:  resd 1         ; number of ATA disks enumerated
+ata_cur_dev:    resd 1         ; selected device index (0..3, or ATA_RAM_SLOT in
+                               ; live mode), or -1 when none
+ata_scratch_buf: resb 512      ; one-sector scratch for boot-device probing
+ata_dev_table:  resb (ATA_DEV_SLOTS + 1) * ATA_DEV_RECSIZE   ; + the RAM slot
+
+; Live optical boot: a RAM-backed root volume and the file archive it is
+; populated from. Zero when the machine booted from its own disk.
+live_mode:       resd 1
+live_arc_base:   resd 1         ; physical address of the archive
+live_arc_size:   resd 1         ; archive size in bytes
+live_root_base:  resd 1         ; physical address of the RAM root volume
+live_root_sects: resd 1         ; RAM root size in 512-byte sectors
+live_kernel_size: resd 1        ; kernel image size in bytes (for native install)
+live_boot_mode:  resd 1         ; boot-menu choice: 0 try, 1 install, 2 diagnostics
+hbfs_format_blocks: resd 1      ; total data blocks the formatter writes
+                                ; (HBFS_TOTAL_BLOCKS for a disk; smaller for RAM)
 
 hbfs_super_buf:  resb 512       ; Superblock buffer
 hbfs_dir_buf:    resb HBFS_ROOT_DIR_SIZE  ; Directory buffer (64KB)
@@ -1203,10 +1282,15 @@ fpu_init_image:   resb FPU_AREA_SIZE                  ; fninit image new tasks s
 
 ; USB host controller state
 usb_io_base:      resd 1          ; UHCI controller I/O base (0 = none)
+usb_hc:           resd 1          ; host controller type: 0=UHCI, 1=EHCI
+usb_mmio:         resd 1          ; EHCI MMIO base (0 = none)
+ehci_opbase:      resd 1          ; EHCI operational register base
+ehci_flbase:      resd 1          ; EHCI frame list base address
+ehci_mem:         resd 1          ; EHCI queue heads and transfer descriptors
 usb_ports:        resd 1          ; root hub ports the controller reports
 usb_connected:    resd 1          ; ports with something plugged in
-usb_flbase:       resd 1          ; frame list base address
-usb_mem:          resd 1          ; queue head, descriptors and buffers
+usb_flbase:       resd 1          ; UHCI frame list base address
+usb_mem:          resd 1          ; UHCI queue head, descriptors and buffers
 usb_running:      resd 1          ; 1 once the controller is walking the list
 usb_dev_addr:     resd 1          ; address the enumerated device answers on
 usb_dev_present:  resd 1          ; 1 while an enumerated device is on a port
