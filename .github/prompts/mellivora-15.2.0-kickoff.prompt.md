@@ -1,0 +1,5 @@
+---
+description: Execute Mellivora/OS 15.2.0 stabilization and release qualification
+agent: agent
+---
+Work only on `release/qualification-15.2.0` in this workspace. Read [the master plan](../../docs/release-15.2.0/00-RELEASE-PLAN.md), AGENTS.md and HBSS.md. Read the five numbered phase assignments under docs/release-15.2.0 and the existing HBFS evidence. Start immediately with phase 01, then execute phases 02-05 in dependency order. This is an implementation and qualification assignment, not a request for another plan. Make careful local changes and focused commits; test and record actual evidence in QUALIFICATION.md. Do not push, tag, release, change existing user volumes or unrelated worktrees, relax tests, introduce new features, or implement v5. A local integration merge of the pinned Live ISO branch is authorized; public PR actions are not. Proceed with independent checks where blocked, preserve diagnostics, and report HOLD when gates are unpassed. No remote publication without explicit maintainer approval. Begin now.

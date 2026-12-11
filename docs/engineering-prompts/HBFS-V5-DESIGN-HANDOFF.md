@@ -2,7 +2,7 @@
 
 Status: design notes for a later, separate effort. No v5 implementation belongs
 on the 15.2.0 branch; HBFS v4 acceptance comes first. This document reviews
-[docs/spec/STORAGE.md](../../spec/STORAGE.md) against the tree as it is today
+[docs/spec/STORAGE.md](../spec/STORAGE.md) against the tree as it is today
 and narrows the primary goals, the staged qualification, and the known
 tradeoffs and unknowns.
 
