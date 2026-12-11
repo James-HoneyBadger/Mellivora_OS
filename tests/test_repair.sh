@@ -42,14 +42,22 @@ copy="$work/img"
 cp "$IMAGE" "$copy"
 
 # The three faults. Block numbers are data-area relative, which is what the
-# bitmap indexes; 500 is inside the populated range and 400000 is past it.
-python3 - "$copy" <<'PY'
+# bitmap indexes.
+#
+# The block freed under a live file is the last one the volume has allocated,
+# not a fixed number. The guest writes its own state at boot, and a boot that
+# finds a free block takes the lowest one: freeing an early block let that
+# write claim it, so the volume ended up with two files sharing one block,
+# which no repair can undo (there is no rule that says which file keeps it).
+# The last allocated block sits far above anything a boot-time write reaches,
+# so the damage is still there when `repair` looks at it.
+python3 - "$copy" <<'PYREPAIR'
 import struct, sys
 path = sys.argv[1]
 SEC, BLK = 512, 4096
 SB_LBA, BITMAP_LBA, BITMAP_SECTS = 8481, 8482, 128
+LEAK_BLOCK = 400000            # past every file, owned by nothing
 img = open(path, "r+b")
-sb = img.read(0)  # keep the handle happy; reads below are explicit
 img.seek(SB_LBA * SEC)
 superblock = bytearray(img.read(SEC))
 
@@ -63,10 +71,16 @@ def set_bit(buf, block, value):
 
 img.seek(BITMAP_LBA * SEC)
 bitmap = bytearray(img.read(BITMAP_SECTS * SEC))
-set_bit(bitmap, 500, 0)        # a file's block looks free
-set_bit(bitmap, 400000, 1)     # nobody owns this one
+used = [i for i in range(len(bitmap) * 8)
+        if (bitmap[i >> 3] >> (i & 7)) & 1 and i >= 4]   # skip the journal
+if not used:
+    raise SystemExit("repair fixture: the volume allocates no data block")
+live = max(used)                                # a file's last block
+set_bit(bitmap, live, 0)                        # it looks free now
+set_bit(bitmap, LEAK_BLOCK, 1)                  # nobody owns this one
 img.seek(BITMAP_LBA * SEC)
 img.write(bitmap)
+print("repair fixture: freed block %d, leaked block %d" % (live, LEAK_BLOCK))
 
 # and the free count no longer describes the bitmap
 allocated = sum(bin(b).count("1") for b in bitmap)
@@ -74,7 +88,7 @@ struct.pack_into("<I", superblock, 12, 523727 - allocated + 7)
 img.seek(SB_LBA * SEC)
 img.write(superblock)
 img.close()
-PY
+PYREPAIR
 
 expect() {   # expect <text> <file>
     grep -q -- "$1" "$2" || fail "expected '$1' in: $(tail -3 "$2" | tr '\n' ' ')"
