@@ -194,6 +194,12 @@ Append dated entries with source commit, exact command, exit status, actual resu
   strict fsck clean), Sett crash (18 points, none mixed), repair, SMP soak,
   fsck, HBFS checksum/extents/journal, hbpkg, multi-device (21/21), live ISO
   lifecycle rules, live boot, install, EHCI keyboard.
+- Caveat on those live gates: `check-live`, `check-install` and `check-ehci-kbd`
+  boot the disc at the published path, and at the time of that run the disc had
+  been published from `74643c0` (before the version bump). The final bytes from
+  `8bda852` are the ones validated in phase 05 below; the working tree's
+  `mellivora-live.iso` now holds those bytes, and `make check-live check-install
+  check-ehci-kbd` is expected to be re-run on them by CI or the maintainer.
 - `make check-journal-crash` (10 000 iterations) PASS on the same source.
 - Two strict runs before this one failed at `check-repair`; the cause and the
   fix are recorded below. The failures are not removed from this record.
@@ -259,6 +265,12 @@ PASS), not in the working tree, so no stale build product could be packaged.
 | `mellivora-lite.iso.gz` | 1 207 362 | `4ab8da6bb295051629e4200e4472ce090435ce0ecda652666be80f624c2dcd62` |
 | `mellivora-live.iso.gz` | 1 224 502 | `3499fc66a55163a54e13261be6b5b8fc32ae7a01debe8bf9840ec6d1e74df2a0` |
 
+- The candidate is kept at `.build/release-15.2.0/` in this workspace
+  (`mellivora.iso`, `mellivora-lite.iso`, `mellivora-live.iso`, the three
+  `.gz`, `SHA256SUMS`, the live manifest and checksum, `rc-toolchain-report.txt`);
+  `shasum -a 256 -c SHA256SUMS` passes there. The published path in the
+  working tree holds the same live disc, whose manifest names `8bda852`.
+  `.build/` is ignored, so none of this is committed.
 - `SHA256SUMS` covers all six; `mellivora-live.iso.sha256` and
   `mellivora-live.manifest.json` were written by the publisher. The manifest
   records `source.commit = 8bda852aa1f15c89ee4cd8e246d2f43add9cc32d`,
