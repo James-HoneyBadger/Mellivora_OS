@@ -41,9 +41,11 @@ jobs:
           sudo apt-get install -y nasm make python3 xorriso qemu-system-x86 \
             clang lld binutils
 
+      # Written outside the checkout: `publish --clean` refuses a dirty tree, and
+      # an untracked report beside the sources is exactly that.
       - name: Record selected 32-bit C toolchain
         run: |
-          sh tools/find_c_toolchain.sh | tee toolchain-report.txt
+          sh tools/find_c_toolchain.sh | tee "$RUNNER_TEMP/toolchain-report.txt"
 
       - name: Publication rules (no QEMU)
         run: make check-live-iso
