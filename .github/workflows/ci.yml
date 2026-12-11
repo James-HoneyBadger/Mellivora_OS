@@ -29,8 +29,12 @@ jobs:
           # carries and the C user programs; a compiler that cannot produce
           # 32-bit objects is rejected by tools/find_c_toolchain.sh, so clang
           # is asked to target i386-elf directly rather than relying on
-          # multilib.
-          sudo apt-get install -y nasm make python3 qemu-system-x86 fdisk dosfstools clang lld binutils
+          # multilib. xorriso builds the live gate image that check-strict
+          # boots for check-live/check-install/check-ehci-kbd: with no
+          # published disc in a fresh checkout, live-gate-image has to build a
+          # candidate, and a missing xorriso would otherwise make check-strict
+          # fail with "required tools missing" instead of running the gate.
+          sudo apt-get install -y nasm make python3 qemu-system-x86 fdisk dosfstools clang lld binutils xorriso
 
       - name: Record selected 32-bit C toolchain
         run: |
