@@ -1,5 +1,40 @@
 # Mellivora OS - Changelog
 
+## v15.2.0 - HBFS durability, live disc and installer consolidation
+
+- HBFS: every caller of the journal commit now reports a commit that could not
+  be made durable. A file, directory or metadata change that was rolled back no
+  longer returns success, and an allocation that was rolled back can no longer
+  be handed out and then referenced by a later entry - the "referenced but
+  unallocated" shape the Sett crash gate reported.
+- HBFS: v3 images are written with version field 3, which is what enables the
+  write-ahead journal the kernel already implements. Every v3 image built so
+  far said version 1, so it mounted as a v1 volume and ran without crash
+  recovery; a failed write could leave a leaked block and a stale free count.
+  Existing images keep working: a version-1 field still mounts as v1.
+- HBFS: `populate.py` preserves an existing volume's format by default and
+  refuses an explicit cross-format request without writing (byte-identical on
+  refusal), instead of silently treating a mismatch as a new filesystem.
+- HBFS: the journal records the v4 commit layout the reference protocol
+  defines (record count and whole-sector CRC), recovers by classifying the log
+  before touching a live sector, and never mistakes an abort for a commit.
+- New gate `make check-disk-fault`: one failing disk write at a time through a
+  whole file create, one boot per write position, ending in offline strict
+  fsck. It reaches the bitmap, the free count, the directory entry and the
+  commit marker, which a failing budget cannot.
+- Consolidated the multi-device ATA driver, live optical boot, native
+  file-by-file installer and live ISO lifecycle: four IDE slots with ATA/ATAPI
+  distinction, reads and writes only through the selected device, a RAM-backed
+  live root, a boot menu (Try / Install / Diagnostics / Boot from Hard Disk)
+  that never times out, and an installer that verifies every file and only
+  writes the boot sector last.
+- Live ISO publishing builds a staged candidate, runs the live, install, EHCI
+  keyboard and capacity gates against those exact bytes, and only then
+  replaces the published image atomically with a manifest and checksum.
+- Documentation, version and release metadata are consistent at 15.2.0. v3
+  remains the default new-install format; a v4 volume is mounted read-only
+  when it does not declare the journal feature and read-write when it does.
+
 ## v15.1.1 - Installer safety and regression reliability
 
 - Clearer target disk identification, capacity, and destructive-write warning.

@@ -231,6 +231,26 @@ HBFS block count always matches the file - a 64 MB disc is as valid as a
 See [install/README.md](../install/README.md) for how the installer works and
 the known limits (BIOS only, CD/DVD boot, fixed filesystem size).
 
+### The Live Disc
+
+`mellivora-live.iso` boots the real system from the optical disc with no hard
+disk: the loader copies a file-level archive into RAM, the kernel formats the
+RAM root and populates it file by file, and the shell, programs and installer
+run from RAM. Nothing on an attached disk is written until you choose to
+install. The boot menu offers **Try**, **Install**, **System Diagnostics** and
+**Boot from Hard Disk**, and it waits for a choice rather than timing out.
+
+```bash
+make live-publish     # build, gate and atomically publish mellivora-live.iso
+make live-status      # published hash, manifest and freshness
+```
+
+`make live-publish` runs the live, install, EHCI-keyboard and capacity gates
+against the exact bytes it then publishes, and leaves the published disc
+untouched if any gate fails. The manual `make live` build is still available
+for development. See [LIVE_INSTALL_DESIGN.md](LIVE_INSTALL_DESIGN.md) and
+[LIVE_ISO_LIFECYCLE.md](LIVE_ISO_LIFECYCLE.md).
+
 To build a disc whose bytes are reproducible (the same sources always produce
 the same sha256), set the standard `SOURCE_DATE_EPOCH`:
 
@@ -443,7 +463,7 @@ Mellivora_OS/
 ├── kernel.asm              Kernel entry and include graph (main file + 26 include modules)
 ├── Makefile                Build system
 ├── populate.py             HBFS image populator with subdirectory support
-├── CHANGELOG.md            Version history (tree version: v15.1.1)
+├── CHANGELOG.md            Version history (tree version: v15.2.0)
 ├── README.md               Project overview
 │
 ├── programs/               User-space assembly programs (~235 sources total)

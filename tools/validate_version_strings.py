@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-OS_VERSION = "15.1.1"
+OS_VERSION = "15.2.0"
 SHELL_VERSION = "15.0"
 
 

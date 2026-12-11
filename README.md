@@ -6,7 +6,7 @@ A hobby operating system for 32-bit x86 PCs, written in assembly and C. It has i
 
 Developed primarily under QEMU. Physical hardware remains experimental.
 
-Release history: v1.0 → v15.1.1.
+Release history: v1.0 → v15.2.0.
 
 The current tree provides 210 syscalls, 137 built-in shell commands, 18 reusable `.inc` libraries and 46 source files in the sample collection.
 

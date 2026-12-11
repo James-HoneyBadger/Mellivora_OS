@@ -1,7 +1,7 @@
 {
   "id": "os.mellivora.blauncher",
   "name": "Burrows Launcher",
-  "version": "15.1.1",
+  "version": "15.2.0",
   "entry": "blauncher",
   "category": "system",
   "description": "Desktop launcher, app switcher, and Burrows taskbar controller",

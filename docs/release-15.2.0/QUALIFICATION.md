@@ -129,3 +129,53 @@ Append dated entries with source commit, exact command, exit status, actual resu
   dirty-journal warning in offline strict fsck until the machine reboots. The
   disk-fault gate boots once for that reason.
 - `make check-journal-crash` (10 000 iterations) is still to run; see phase 03.
+
+## Phase 03 — integrated regression (2026-12-10, first pass)
+
+- Source commit `74643c0`; `make image-rebuild` (clean populate, strict fsck
+  clean), then `make check-strict` (`make -j1 check CHECK_ALLOW_SKIP=0`).
+- Gates that passed in that run: build, parity, C module, samples, boot,
+  check-runtime (serial, syscalls, fork/exec, VFS, signals, COW, x87/SSE, C
+  module, desktop, heap, mmap, PE loader...), check-twovm, check-loader,
+  check-crypt, capacity, check-perf (`guest latency and footprint within
+  baseline (p4)`), check-heap, check-desktop, check-bhive, check-usb, streams,
+  compress, volume, acl, snapshot, check-durability (8 power-cut iterations),
+  check-disk-fault (`positions: 0:E .. 12:E 13:O 14:E 15:O .. 25:O`, strict
+  fsck clean), check-sett-crash (18 points, none mixed).
+- `make check-journal-crash` (10 000 random crash/replay iterations): PASS,
+  11/11 host journal checks, "10000 random crash/replay iterations leave a
+  consistent volume".
+- **Observed failure, not yet explained:** `check-repair`, step "the repair
+  survives a reboot", reported `repair entries 397 blocks 2728 leaks 0 shared 0
+  bad 0 lost 1` and `REPAIR_ISSUES` where `REPAIR_CLEAN ... lost 0` was
+  required. The same gate then passed five consecutive isolated runs
+  (`make check-repair` x5) and passed again in a three-gate sequence
+  (`check-disk-fault`, `check-sett-crash`, `check-repair`). The gate is NOT
+  recorded as passing in the strict run; the strict suite has to be repeated on
+  the final tree and this line removed only when it passes there.
+- Remaining gates after the failing one were run separately and passed:
+  check-smp, fsck, check-hbfs-checksum, check-hbfs-extents, check-hbfs-journal,
+  check-hbpkg, check-multidev (21/21), check-live-iso (lifecycle rules),
+  check-live, check-install, check-ehci-kbd.
+
+## Phase 04 — installer and Live ISO (2026-12-10)
+
+- `python3 tools/live_iso.py publish --clean` exit 0. Candidate
+  `mellivora-live.iso`, sha256
+  `dc77ed7fc8656554294b71ed3fc54ccaa4b1a791fd13870156f5a0a94d7bd204`, 16 336 896
+  bytes, manifest `mellivora-live.manifest.json`, generation
+  `.build/live-iso/generations/20261211T065137Z-5407ec591bf2`.
+  Gates run against those exact bytes: live, install, ehci, capacity.
+- `make check-live check-install check-ehci-kbd` against the published disc:
+  live boot with no hard disk, RAM root volatile across reboot, sentinel disk
+  byte-identical, 128 MiB install boots, boot-menu Install auto-run, PS/2
+  slot-0 wizard, optical chainload and failed-chainload recovery, files persist
+  across reboot, boots with an empty CD drive, cancel at selection, cancel at
+  confirmation, undersized disk refused, simulated write failure, second disk
+  untouched, EHCI keyboard on an i8042-less machine - all PASS.
+- Capacity matrix inside the publish gate: 17 MiB refused with the disk
+  untouched, 18 MiB, 23 MiB, 64/128/256/512/768 MiB, 1 GiB and 2 GiB install,
+  2050 MiB refused above the ceiling - all PASS.
+- Not tested: the UTM human matrix in docs/live-install-utm-acceptance.md.
+  It is a checklist for a human on a real UTM machine; nothing in this run
+  observed it, so every row stays NOT TESTED.
