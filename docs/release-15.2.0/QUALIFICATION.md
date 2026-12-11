@@ -196,10 +196,12 @@ Append dated entries with source commit, exact command, exit status, actual resu
   lifecycle rules, live boot, install, EHCI keyboard.
 - Caveat on those live gates: `check-live`, `check-install` and `check-ehci-kbd`
   boot the disc at the published path, and at the time of that run the disc had
-  been published from `74643c0` (before the version bump). The final bytes from
-  `8bda852` are the ones validated in phase 05 below; the working tree's
-  `mellivora-live.iso` now holds those bytes, and `make check-live check-install
-  check-ehci-kbd` is expected to be re-run on them by CI or the maintainer.
+  been published from `74643c0` (before the version bump). The working tree's
+  `mellivora-live.iso` was then replaced with the candidate built from
+  `8bda852` (sha256 `38e3dbbc...d38267`), and
+  `make check-live check-install check-ehci-kbd` was re-run on it: exit 0,
+  14 PASS, `live boot: all checks passed`, `install: all checks passed`,
+  `EHCI keyboard gate: i8042-less USB keyboard reached the shell`.
 - `make check-journal-crash` (10 000 iterations) PASS on the same source.
 - Two strict runs before this one failed at `check-repair`; the cause and the
   fix are recorded below. The failures are not removed from this record.
