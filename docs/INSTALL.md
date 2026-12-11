@@ -489,6 +489,7 @@ Mellivora_OS/
     ├── USER_GUIDE.md        Shell command reference
     ├── PROGRAMMING_GUIDE.md Writing programs for Mellivora
     ├── TECHNICAL_REFERENCE.md Architecture and internals
+    ├── KNOWN_ISSUES.md      Open defects for this release
     └── TUTORIAL.md          Beginner walkthrough
 ```
 
