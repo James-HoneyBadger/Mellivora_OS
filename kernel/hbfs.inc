@@ -949,6 +949,12 @@ hbfs_map_extent:
 ; All registers preserved.
 ;-----------------------------------------------------------------------
 hbfs_journal_begin:
+        ; The comment above this routine promises that every register survives,
+        ; and callers rely on it: a caller that has just computed a block
+        ; number keeps it in EAX across the begin. The superblock write inside
+        ; clobbers EAX, EBX, ECX and EDX, so the promise has to be kept here
+        ; rather than assumed there.
+        pushad
         ; A transaction must never open on an unmounted volume: its first act
         ; is to write JRNL_STATE=1 into whatever superblock is in memory.
         call hbfs_require_writable
@@ -974,18 +980,14 @@ hbfs_journal_begin:
         ; No metadata may be written before the dirty marker is durable, so a
         ; marker that never reached the disk fails the whole transaction: every
         ; log below refuses, and the caller reports the error.
-        push eax
-        push ecx
-        push esi
         call hbfs_write_superblock
-        pop  esi
-        pop  ecx
-        pop  eax
         jnc  .hjb_noop
         mov  dword [hbfs_journal_failed], 1
+        popad
         stc
         ret
 .hjb_noop:
+        popad
         clc
         ret
 
