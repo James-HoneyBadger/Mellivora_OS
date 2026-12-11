@@ -546,7 +546,12 @@ det_fsck:
 sum_repair: db "Check and repair the filesystem", 0
 det_repair:
         db "repair [fix|journal]", 0x0A
-        db "  Compare the tree with the allocation bitmap.", 0x0A, 0
+        db "  Walk the tree against the allocation bitmap and the free", 0x0A
+        db "  count. Reports leaks, allocations a file needs but the bitmap", 0x0A
+        db "  forgot, blocks two entries name, and entries it cannot trust.", 0x0A
+        db "  fix rebuilds the bitmap and the count when nothing is shared", 0x0A
+        db "  or damaged, then checks the result; it refuses otherwise, and", 0x0A
+        db "  never calls a volume repaired while corruption remains.", 0x0A, 0
 sum_head: db "First lines of a file", 0
 det_head:
         db "head [-n N] [FILE]", 0x0A

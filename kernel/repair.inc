@@ -31,6 +31,7 @@ repair_shared:        dd 0      ; blocks claimed twice
 repair_entries:       dd 0      ; live entries seen
 repair_orphans:       dd 0      ; set in the bitmap, claimed by nothing
 repair_alloc_before:  dd 0
+repair_count_bad:     dd 0      ; the superblock's free count disagrees with the bitmap
 repair_expected:      dd 0      ; blocks that should be set after the repair
 repair_mode:          dd 0      ; 0 = clear as we go, 1 = set (rebuild)
 repair_fix_wanted:    dd 0      ; 1 = the operator asked for a repair
@@ -48,7 +49,7 @@ repair_claim:
 .rc_loop:
         test ecx, ecx
         jle .rc_done
-        cmp eax, HBFS_TOTAL_BLOCKS
+        cmp eax, [hbfs_total_blocks]
         jae .rc_out_of_range
         mov edx, eax
         shr edx, 3
@@ -62,7 +63,13 @@ repair_claim:
         inc dword [repair_missing]
         jmp .rc_advance
 .rc_set_bit:
+        ; The rebuild pass sets one bit per claim, so a claim that finds its
+        ; bit already set is a second entry naming the same block - whatever
+        ; the disk's bitmap happened to say about it.
         bts dword [hbfs_bitmap_buf + edx], esi
+        jnc .rc_advance
+        inc dword [repair_shared]
+        jmp .rc_advance
 .rc_advance:
         inc eax
         dec ecx
@@ -72,6 +79,92 @@ repair_claim:
 .rc_done:
         popad
         ret
+
+;-----------------------------------------------------------------------
+; repair_claim_extent - claim a v4 extent entry's block and its data runs
+;   In : EDI = directory entry, HBFS4_DE_EXTENTS set
+;   Out: CF = 1 when the extent block cannot be trusted
+;
+; The extent block is a metadata run like any other, so its trailing CRC-32C is
+; checked before a run in it is believed. A run that leaves the volume, or a
+; zero count, is damage: claiming it would free a live block or claim someone
+; else's, and neither is a repair.
+;-----------------------------------------------------------------------
+repair_claim_extent:
+        push ebx
+        push ecx
+        push edx
+        push esi
+        push edi
+
+        mov ebx, [edi + HBFS_DE_BLOCK]          ; extent block number
+        cmp ebx, [hbfs_total_blocks]
+        jae .rce_bad
+        mov eax, ebx
+        imul eax, HBFS_SECTORS_PER_BLK
+        add eax, HBFS_DATA_START
+        mov ecx, HBFS_SECTORS_PER_BLK
+        mov edi, hbfs_extent_buf
+        call blk_cache_read
+        jc .rce_bad
+        ; hbfs_verify_run uses EBX for the trailer pointer and does not
+        ; preserve it: keeping the extent block number there turned the claim
+        ; that follows into a claim on a kernel address.
+        push ebx
+        mov eax, hbfs_extent_buf
+        mov ecx, HBFS_BLOCK_SIZE
+        call hbfs_verify_run
+        pop ebx
+        jc .rce_bad
+        cmp dword [hbfs_extent_buf], HBFS4_EXTENT_MAGIC
+        jne .rce_bad
+        mov eax, [hbfs_extent_buf + 4]          ; number of runs
+        test eax, eax
+        jz .rce_bad
+        cmp eax, HBFS4_EXTENT_MAX
+        ja .rce_bad
+        mov [.rce_left], eax
+
+        ; The extent block itself is one allocated block.
+        mov eax, ebx
+        mov ecx, 1
+        call repair_claim
+
+        lea esi, [hbfs_extent_buf + HBFS4_EXTENT_HDR]
+.rce_run:
+        mov eax, [esi]
+        mov edx, [esi + 4]
+        test edx, edx
+        jz .rce_bad
+        cmp eax, [hbfs_total_blocks]
+        jae .rce_bad
+        add eax, edx
+        jc .rce_bad
+        cmp eax, [hbfs_total_blocks]
+        ja .rce_bad
+        mov eax, [esi]
+        mov ecx, [esi + 4]
+        call repair_claim
+        add esi, HBFS4_EXTENT_RECORD
+        dec dword [.rce_left]
+        jnz .rce_run
+
+        pop edi
+        pop esi
+        pop edx
+        pop ecx
+        pop ebx
+        clc
+        ret
+.rce_bad:
+        pop edi
+        pop esi
+        pop edx
+        pop ecx
+        pop ebx
+        stc
+        ret
+.rce_left: dd 0
 
 ;-----------------------------------------------------------------------
 ; repair_entry - check one entry, claim what it owns, name a child to walk
@@ -114,6 +207,19 @@ repair_entry:
         ja .re_bad_type
         mov [.re_type], eax
 
+        ; A v4 extent entry does not own one contiguous range: `start` names
+        ; the extent block and the data lives in the runs that block lists.
+        ; Claiming [start, blocks) there would claim somebody else's blocks and
+        ; leave the real runs to be freed as leaks, which is data loss.
+        cmp dword [hbfs_super_buf], HBFS4_MAGIC
+        jne .re_contiguous
+        test word [edi + HBFS_DE_FLAGS], HBFS4_DE_EXTENTS
+        jz .re_contiguous
+        call repair_claim_extent
+        jc .re_bad
+        jmp .re_no_blocks
+.re_contiguous:
+
         ; The entry's data blocks
         mov eax, [edi + HBFS_DE_BLOCK]
         mov ecx, [edi + HBFS_DE_BLKCNT]
@@ -121,7 +227,7 @@ repair_entry:
         jle .re_no_blocks
         mov edx, eax
         add edx, ecx
-        cmp edx, HBFS_TOTAL_BLOCKS
+        cmp edx, [hbfs_total_blocks]
         ja .re_bad
         call repair_claim
 .re_no_blocks:
@@ -205,6 +311,21 @@ repair_walk:
         mov edi, hbfs_dir_buf
         call blk_cache_read
         jc .rw_unreadable
+
+        ; A v4 directory is a checksummed run. Walking a torn one would claim
+        ; blocks named by garbage, so it is refused before it is parsed.
+        cmp dword [hbfs_super_buf], HBFS4_MAGIC
+        jne .rw_verified
+        mov ecx, [esp]
+        shl ecx, 9
+        push ebx
+        push edx
+        mov eax, hbfs_dir_buf
+        call hbfs_verify_run
+        pop edx
+        pop ebx
+        jc .rw_unreadable
+.rw_verified:
         ; The walk only reads. Keep every directory it touches out of the
         ; shell's cached view of one, or the next command lists a directory the
         ; operator never entered.
@@ -311,6 +432,13 @@ repair_popcount:
         push edx
         mov esi, hbfs_bitmap_buf
         mov ecx, HBFS_BITMAP_SIZE
+        ; A v4 run ends with a CRC-32C in its last four bytes. Those bytes are
+        ; not blocks, and counting their bits made every v4 volume look as if
+        ; it had a dozen leaked allocations.
+        cmp dword [hbfs_super_buf], HBFS4_MAGIC
+        jne .rp_size
+        sub ecx, HBFS4_RUN_CHECKSUM_BYTES
+.rp_size:
         xor edx, edx
 .rp_byte:
         mov al, [esi]
@@ -373,25 +501,48 @@ repair_scan:
         call repair_popcount
         mov [repair_alloc_before], eax
 
+        ; The free count in the superblock has to describe this bitmap. A
+        ; volume whose count is off is not clean - the next allocation trusts
+        ; the count - and a fix rewrites it, so it is an issue, not damage.
+        mov dword [repair_count_bad], 0
+        mov ecx, [hbfs_total_blocks]
+        sub ecx, eax                            ; what the bitmap implies
+        cmp ecx, [hbfs_super_buf + 12]
+        je .rs_count_ok
+        mov dword [repair_count_bad], 1
+.rs_count_ok:
+
         mov dword [repair_mode], 0
         call repair_pass
         call repair_popcount                ; what is left set: the leaks
         mov [repair_orphans], eax
 
-        ; Blocks claimed more than once. Distinct blocks that are referenced
-        ; and were marked allocated = everything the bitmap held, less the
-        ; leaks; the blocks the bitmap had freed are referenced but are not in
-        ; that count, so they come out of the claims as well before the rest is
-        ; called a duplicate.
-        mov ecx, [repair_alloc_before]
-        sub ecx, eax                        ; allocated and referenced
-        add ecx, [repair_missing]           ; plus the ones it had marked free
-        mov edx, [repair_ref_total]
-        sub edx, ecx
-        jns .rs_shared_ok
-        xor edx, edx
-.rs_shared_ok:
-        mov [repair_shared], edx
+        ; Blocks claimed more than once. The arithmetic this used to do -
+        ; claims, less the blocks the bitmap held and the tree referenced, less
+        ; the claims whose bit was free - cannot see a second owner when the
+        ; bitmap also had that block marked free: two claims on a freed block
+        ; look exactly like one claim on a freed block and one on an allocated
+        ; one, so a volume with two files sharing a block was reported as
+        ; `shared 0` and then "repaired" into the same shared state.
+        ;
+        ; Walk the tree again into a zeroed bitmap instead. The rebuild pass
+        ; sets one bit per claim, so a claim that finds its bit already set is
+        ; a second owner, whatever the disk's bitmap said. `repair_bad` is
+        ; saved because that walk can find a damaged entry again; the counters
+        ; the first pass owns (entries, claims, missing) are not touched by
+        ; mode 1 at all.
+        mov eax, [repair_bad]
+        mov [.rs_bad], eax
+        mov edi, hbfs_bitmap_buf
+        mov ecx, HBFS_BITMAP_SIZE / 4
+        xor eax, eax
+        cld
+        rep stosd
+        mov dword [repair_shared], 0
+        mov dword [repair_mode], 1
+        call repair_pass
+        mov eax, [.rs_bad]
+        mov [repair_bad], eax
 
         ; A check-only run stops here: the walk cleared referenced bits in the
         ; resident bitmap, so the only thing left to do is put the disk's own
@@ -402,16 +553,8 @@ repair_scan:
         cmp dword [repair_fix_wanted], 0
         je .rs_reload
 
-        ; The bits still set are the leaks, and they have to go: zero the
-        ; bitmap and let the rebuild put back exactly what the tree claims.
-        mov edi, hbfs_bitmap_buf
-        mov ecx, HBFS_BITMAP_SIZE / 4
-        xor eax, eax
-        cld
-        rep stosd
-
-        mov dword [repair_mode], 1
-        call repair_pass
+        ; A fix rebuilds the bitmap from the same walk, so the buffer already
+        ; holds what the volume should say: one bit per referenced block.
         call repair_popcount
         mov [repair_expected], eax
         jmp .rs_done
@@ -431,6 +574,7 @@ repair_scan:
 .rs_unreadable:
         mov eax, -1
         ret
+.rs_bad: dd 0
 
 ;-----------------------------------------------------------------------
 ; repair_apply - write the repaired bitmap and the free count, then prove the
@@ -455,7 +599,7 @@ repair_apply:
         jne .ra_fail
 
         ; Free count = what the bitmap says is free, and no entry can argue
-        mov ecx, HBFS_TOTAL_BLOCKS
+        mov ecx, [hbfs_total_blocks]
         sub ecx, eax
         mov [hbfs_super_buf + 12], ecx
         mov eax, HBFS_SUPERBLOCK_LBA
@@ -463,6 +607,40 @@ repair_apply:
         mov esi, hbfs_super_buf
         call hbfs_meta_write
         jc .ra_fail
+
+        ; Prove the result instead of assuming it. Walk the volume again from
+        ; the bitmap that just landed: a claim that no longer matches, or a
+        ; block left allocated by nothing, means this was not a repair and the
+        ; caller must not report one.
+        mov eax, [repair_entries]
+        mov [.ra_entries], eax
+        mov eax, [repair_ref_total]
+        mov [.ra_ref], eax
+        mov dword [hbfs_bitmap_valid], 0
+        call hbfs_load_bitmap
+        jc .ra_fail
+        mov dword [repair_bad], 0
+        mov dword [repair_missing], 0
+        mov dword [repair_mode], 0
+        call repair_pass
+        call repair_popcount
+        mov [repair_orphans], eax
+        mov eax, [.ra_entries]
+        mov [repair_entries], eax
+        mov eax, [.ra_ref]
+        mov [repair_ref_total], eax
+        mov dword [hbfs_bitmap_valid], 0
+        call hbfs_load_bitmap                 ; the walk cleared bits in the copy
+        jc .ra_fail
+        mov ecx, [hbfs_total_blocks]
+        sub ecx, [repair_expected]
+        cmp ecx, [hbfs_super_buf + 12]
+        jne .ra_fail
+        mov eax, [repair_bad]
+        add eax, [repair_missing]
+        add eax, [repair_orphans]
+        jnz .ra_fail
+
         mov dword [esp + 28], 0
         popad
         ret
@@ -471,6 +649,8 @@ repair_apply:
         mov dword [esp + 28], -1
         popad
         ret
+.ra_entries: dd 0
+.ra_ref:     dd 0
 
 ;-----------------------------------------------------------------------
 ; repair_discard_journal - give up on a log that cannot be replayed
@@ -562,6 +742,10 @@ repair_report:
         call vga_print
         mov eax, [repair_missing]
         call vga_print_dec
+        mov esi, msg_repair_count
+        call vga_print
+        mov eax, [repair_count_bad]
+        call vga_print_dec
 
         ; Veto: a volume with a damaged entry or a shared block is not called
         ; clean even when its bitmap now adds up.
@@ -573,8 +757,17 @@ repair_report:
 
         mov eax, [repair_missing]
         add eax, [repair_orphans]
+        add eax, [repair_count_bad]
         jnz .rr_issues
 
+        ; Nothing is wrong now. Whether this run repaired the volume or only
+        ; read a healthy one is what the written flag says.
+        cmp byte [.rr_fixed], 0
+        je .rr_clean
+        mov esi, msg_repair_fixed
+        call vga_print
+        jmp .rr_done
+.rr_clean:
         mov esi, msg_repair_clean
         call vga_print
         jmp .rr_done
@@ -606,6 +799,7 @@ msg_repair_leaks:    db "  leaks ", 0
 msg_repair_shared:   db "  shared ", 0
 msg_repair_bad:      db "  bad ", 0
 msg_repair_lost:     db "  lost ", 0
+msg_repair_count:    db "  count ", 0
 msg_repair_clean:    db "REPAIR_CLEAN", 0x0A, 0
 msg_repair_fixed:    db "REPAIR_FIXED", 0x0A, 0
 msg_repair_issues:   db "REPAIR_ISSUES", 0x0A, 0
@@ -668,6 +862,13 @@ cmd_repair:
         mov eax, [repair_bad]
         add eax, [repair_shared]
         jnz .rp_report_only
+        ; Nothing to write: a healthy volume is reported as clean, not as one
+        ; that was repaired. Writing the same bitmap back would make `repair
+        ; fix` claim work it did not do.
+        mov eax, [repair_missing]
+        add eax, [repair_orphans]
+        add eax, [repair_count_bad]
+        jz .rp_report_only
         call repair_apply
         test eax, eax
         jnz .rp_write_failed

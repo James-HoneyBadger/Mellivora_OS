@@ -155,7 +155,7 @@ POPULATE = python3 populate.py
 # Developer checks may skip unavailable emulators; release/CI gates must not.
 CHECK_ALLOW_SKIP ?= 1
 
-.PHONY: check-strict check-clean check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop check-bhive sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header live live-iso check-live check-install live-publish live-validate check-live-iso live-status live-watch live-watch-stop live-programs live-inputs check-multidev check-disk-fault live-gate-image check-live-artifact FORCE
+.PHONY: check-strict check-clean check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop check-bhive sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header live live-iso check-live check-install live-publish live-validate check-live-iso live-status live-watch live-watch-stop live-programs live-inputs check-multidev check-disk-fault live-gate-image check-live-artifact check-repair-cases FORCE
 
 all: $(IMAGE)
 
@@ -1022,6 +1022,14 @@ check-disk-fault: $(POPULATE_STAMP)
 check-sett-crash: $(POPULATE_STAMP) tools/crash_inject.py tools/qemu_drive.py
 	@CRASH_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_sett_crash.sh $(IMAGE)
 
+# Every fault `repair` has to name and every fault it has to refuse. Each case
+# builds a disposable copy, injects one fault into the metadata, and requires
+# the report, the refusal-or-fix and offline strict fsck to agree. One process
+# per case: a long-lived driver process that has booted a dozen guests starts
+# missing boot markers, which says nothing about the filesystem.
+check-repair-cases: $(POPULATE_STAMP)
+	@REPAIR_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_hbfs_repair.py
+
 # A deliberately corrupted volume, repaired from the shell, then checked again
 # by the offline tool. This is M3's recovery-console exit criterion as a gate.
 check-repair: $(POPULATE_STAMP) tools/fsck_hbfs.py
@@ -1055,7 +1063,7 @@ check-faults: $(POPULATE_STAMP)
 	echo "  PASS  all fault-injection runs"
 
 # Run regression tests (requires full build)
-check: full check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap check-desktop check-bhive check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-disk-fault check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg check-multidev check-live-iso check-live check-install check-ehci-kbd
+check: full check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap check-desktop check-bhive check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-disk-fault check-sett-crash check-repair check-repair-cases check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg check-multidev check-live-iso check-live check-install check-ehci-kbd
 	@bash tests/test_build.sh
 	@python3 tests/test_hbfs.py
 
