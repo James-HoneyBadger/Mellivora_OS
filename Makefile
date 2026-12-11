@@ -779,34 +779,19 @@ check-live-artifact:
 # own reboot, and that an attached sentinel disk is left byte-for-byte
 # unchanged.
 check-live: live-gate-image
-	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
-	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
-		echo "  SKIP  live boot: no QEMU found"; \
-	else \
-		LIVE_ALLOW_SKIP=1 python3 tests/test_live.py --iso $(LIVE_GATE_ISO); \
-	fi
+	@LIVE_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_live.py --iso $(LIVE_GATE_ISO)
 
 # Native installer gate (Phase 03): installs onto a blank disk from the live
 # shell, boots the installed disk alone, and proves cancel, undersize refusal,
 # simulated write failure, and a second-disk sentinel left untouched.
 check-install: live-gate-image
-	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
-	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
-		echo "  SKIP  native install: no QEMU found"; \
-	else \
-		INSTALL_ALLOW_SKIP=1 python3 tests/test_install.py --iso $(LIVE_GATE_ISO); \
-	fi
+	@INSTALL_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_install.py --iso $(LIVE_GATE_ISO)
 
 # UTM keyboard gate: the machine that originally wedged the installer wizard
 # (i8042 disabled, USB keyboard on an EHCI controller) must reach the shell
 # and run a typed command.
 check-ehci-kbd: live-gate-image
-	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
-	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
-		echo "  SKIP  EHCI keyboard: no QEMU found"; \
-	else \
-		LIVE_ALLOW_SKIP=1 python3 tests/test_ehci_keyboard.py --iso $(LIVE_GATE_ISO); \
-	fi
+	@LIVE_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_ehci_keyboard.py --iso $(LIVE_GATE_ISO)
 
 # Automatic live ISO lifecycle (docs/LIVE_ISO_LIFECYCLE.md). live-publish
 # builds a candidate under .build/live-iso/, runs the genuine QEMU gates with
