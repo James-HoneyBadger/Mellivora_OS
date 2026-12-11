@@ -155,7 +155,7 @@ POPULATE = python3 populate.py
 # Developer checks may skip unavailable emulators; release/CI gates must not.
 CHECK_ALLOW_SKIP ?= 1
 
-.PHONY: check-strict check-clean check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop check-bhive sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header live live-iso check-live check-install live-publish live-validate check-live-iso live-status live-watch live-watch-stop live-programs live-inputs check-multidev FORCE
+.PHONY: check-strict check-clean check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop check-bhive sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header live live-iso check-live check-install live-publish live-validate check-live-iso live-status live-watch live-watch-stop live-programs live-inputs check-multidev check-disk-fault FORCE
 
 all: $(IMAGE)
 
@@ -981,6 +981,14 @@ CRASH_ITERS ?= 5
 check-durability: $(POPULATE_STAMP) tools/crash_inject.py tools/fsck_hbfs.py
 	@CRASH_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_powercut.sh $(IMAGE)
 
+# One failing disk write at a time through a whole file create. A budget can
+# only fail the first writes (the journal refuses the rest), so this walks the
+# position instead and reaches the bitmap, the free count, the directory entry
+# and the commit marker. Each position gets its own boot, because the failure
+# leaves a recovery state the next mount replays; strict fsck closes the gate.
+check-disk-fault: $(POPULATE_STAMP)
+	@FAULT_SWEEP_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_hbfs_disk_fault.py
+
 # CONFIG.md section 10 item 1: crash the machine through a multi-value Sett
 # commit and require the store to be wholly old or wholly new. The judge runs in
 # the guest after the reboot, because the guest is what knows what the store
@@ -1021,7 +1029,7 @@ check-faults: $(POPULATE_STAMP)
 	echo "  PASS  all fault-injection runs"
 
 # Run regression tests (requires full build)
-check: full check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap check-desktop check-bhive check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg check-multidev check-live-iso check-live check-install check-ehci-kbd
+check: full check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap check-desktop check-bhive check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-disk-fault check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg check-multidev check-live-iso check-live check-install check-ehci-kbd
 	@bash tests/test_build.sh
 	@python3 tests/test_hbfs.py
 

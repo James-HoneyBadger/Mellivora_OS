@@ -1146,6 +1146,7 @@ program_stack_top: resd 1        ; randomised user stack top for this launch
 ; to inject", hits are "faults actually injected", both for the runtime tests.
 fi_alloc_left:   resd 1
 fi_io_left:      resd 1
+fi_io_skip:      resd 1           ; IO_AT: writes that still pass before the fault
 fi_net_left:     resd 1
 fi_alloc_hits:   resd 1
 fi_io_hits:      resd 1

@@ -1872,8 +1872,18 @@ hbfs_save_root_dir:
         jmp .hsrd_loop
 .hsrd_done:
         call hbfs_journal_commit
+        jc   .hsrd_commit_fail
         popad
         clc
+        ret
+.hsrd_commit_fail:
+        ; The commit could not be made durable, so the transaction was rolled
+        ; back (or the volume was latched read-only). The directory on disk is
+        ; the old one either way, and the caller must not report the write.
+        mov  esi, msg_hbfs_dir_write_err
+        call vga_print
+        popad
+        stc
         ret
 .hsrd_err:
         call hbfs_journal_abort
@@ -2087,6 +2097,7 @@ hbfs_alloc_blocks:
         jc   .alloc_fail
 
         call hbfs_journal_commit
+        jc   .alloc_fail
 
         mov  eax, [ebp - 8]    ; Return first block number via EAX
         mov  [ebp + 28], eax   ; the slot pushad saved EAX in
@@ -2207,6 +2218,7 @@ hbfs_free_blocks:
         jc   .free_out
 
         call hbfs_journal_commit
+        jc   .free_out
         clc
 .free_out:
         popad
@@ -2363,8 +2375,12 @@ hbfs_create_file:
         mov word [edi + DIRENT_PERMS], 0x1FF   ; rwxrwxrwx (0777)
         mov word [edi + DIRENT_OWNER], 0       ; root (UID 0)
 
-        ; Save directory
+        ; Save directory. A directory write that could not be made durable
+        ; rolled the allocation back, so the file does not exist on disk; the
+        ; caller has to hear that instead of a success for a file it cannot
+        ; reopen.
         call hbfs_save_root_dir
+        jc   .write_fail
 
         ; Write file data to disk. An extent file's data lives in the runs
         ; just allocated, so it is written run by run.
@@ -2397,6 +2413,7 @@ hbfs_create_file:
         jc   .write_fail
 
         call hbfs_journal_commit
+        jc   .write_fail
         popad
         clc
         ret
@@ -2837,6 +2854,7 @@ hbfs_delete_file_entry:
         call hbfs_save_root_dir
         jc  .hdfe_undone
         call hbfs_journal_commit
+        jc  .hdfe_undone
         clc
         popad
         ret
@@ -2932,6 +2950,7 @@ hbfs_rename_entry:
         call hbfs_save_root_dir
         jc   .hre_abort
         call hbfs_journal_commit
+        jc   .hre_abort
         popad
         clc
         ret
@@ -3035,6 +3054,7 @@ hbfs_delete_tree:
         cmp  dword [hbfs_dt_atomic], 0
         je   .hdt_clean
         call hbfs_journal_commit
+        jc   .hdt_undone
 .hdt_clean:
         mov  dword [dir_cache_lba], -1
         call path_leave
@@ -3315,7 +3335,9 @@ hbfs_mkdir:        pushad
         call acl_apply_inherited
         jc   .hm_fail
         call hbfs_save_root_dir
+        jc   .hm_fail
         call hbfs_journal_commit
+        jc   .hm_fail
 
         popad
         clc
@@ -3357,6 +3379,7 @@ sys_chmod:
         call rtc_get_timestamp
         mov [edi + DIRENT_MODIFIED], eax
         call hbfs_save_root_dir
+        jc .chmod_fail
         mov dword [esp + 28], 0
         popad
         iretd
@@ -3389,6 +3412,7 @@ sys_chown:
         call rtc_get_timestamp
         mov [edi + DIRENT_MODIFIED], eax
         call hbfs_save_root_dir
+        jc .chown_fail
         mov dword [esp + 28], 0
         popad
         iretd
@@ -3570,6 +3594,7 @@ sys_rename:
         call rtc_get_timestamp
         mov [edi + DIRENT_MODIFIED], eax
         call hbfs_save_root_dir
+        jc .sr_fail
         mov dword [esp + 28], 0
         popad
         iretd
@@ -3644,6 +3669,7 @@ sys_rmdir:
         mov ecx, [.srd_edi]
         mov ecx, [ecx + DIRENT_BLOCK_COUNT]
         call hbfs_free_blocks
+        jc   .srd_fail
         ; Reload parent directory and zero the entry
         call hbfs_load_root_dir
         mov edi, [.srd_edi]
@@ -3651,6 +3677,7 @@ sys_rmdir:
         xor eax, eax
         rep stosd
         call hbfs_save_root_dir
+        jc .srd_fail
         mov dword [esp + 28], 0
         popad
         iretd
@@ -3749,6 +3776,7 @@ sys_truncate:
         call rtc_get_timestamp
         mov [edi + DIRENT_MODIFIED], eax
         call hbfs_save_root_dir
+        jc .st_fail
         mov dword [esp + 28], 0
         popad
         iretd
@@ -3816,6 +3844,7 @@ sys_setmtime:
 .ssmt_use_arg:
         mov [edi + DIRENT_MODIFIED], ecx
         call hbfs_save_root_dir
+        jc .ssmt_fail
         mov dword [esp + 28], 0
         popad
         iretd
@@ -4083,6 +4112,7 @@ sys_defrag:
 
         ; Save updated root directory
         call hbfs_save_root_dir
+        jc   .sdf_fail
 
         ; Journal + flush superblock
         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V2
@@ -4099,6 +4129,7 @@ sys_defrag:
         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V2
         jb   .sdf_done
         call hbfs_journal_commit
+        jc   .sdf_fail
 
 .sdf_done:
         mov  eax, [.sdf_frag_cnt]
@@ -4107,9 +4138,12 @@ sys_defrag:
         iretd
 
 .sdf_fail_commit:
+        ; The superblock write failed, so the transaction must be rolled back
+        ; rather than committed: a marker here would declare a pass durable
+        ; whose metadata never landed.
         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V2
         jb   .sdf_fail
-        call hbfs_journal_commit
+        call hbfs_journal_abort
 .sdf_fail:
         mov  dword [esp + 28], -1
         popad
@@ -4499,6 +4533,7 @@ sys_chmod_v3:
         jc .schmod_fail
 
         call hbfs_journal_commit
+        jc   .schmod_fail
         mov dword [esp + 28], 0    ; EAX in saved pushad frame
         popad
         iretd
@@ -4554,6 +4589,7 @@ sys_chown_v3:
         call hbfs_flush_dir_entry
         jc .schown_fail
         call hbfs_journal_commit
+        jc .schown_fail
         mov dword [esp + 28], 0
         popad
         iretd
