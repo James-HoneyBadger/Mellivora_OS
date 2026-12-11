@@ -249,6 +249,10 @@ run_case() {
             printf '  %-34s   the guest never spoke; driver said: %s\n' "" \
                 "$(tail -1 "$log.driver")"
         fi
+        # Hosted runners discard /tmp at job exit. Include the bounded tail
+        # so a failed fault-injection case retains its actual diagnosis.
+        if [ -s "$log" ]; then tail -80 "$log" >&2; fi
+        if [ -s "$log.driver" ]; then tail -20 "$log.driver" >&2; fi
         failures=$((failures + 1))
     fi
     fsck_after_case "$name" "$log"

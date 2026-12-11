@@ -201,6 +201,7 @@ hbfs_init:
         jne  .hbfs_journal_clean    ; state=0: clean, skip recovery
         ; Dirty journal: replay UNDO log (restore pre-images)
         call hbfs_journal_recover
+        jc .read_error
 .hbfs_journal_clean:
         mov  dword [hbfs_journal_dirty], 0
 .hbfs_v1_mount:
@@ -290,6 +291,7 @@ hbfs_init:
         test eax, HBFS4_FEATURE_JOURNAL
         jz   .v4_dirty              ; cannot replay a log it does not claim
         call hbfs_journal_recover
+        jc .read_error
 .v4_journal_clean:
         mov  dword [hbfs_journal_dirty], 0
 
@@ -832,11 +834,12 @@ hbfs_set_label:
         call hbfs_meta_write
         jc   .hsl_fail
         call hbfs_journal_commit
+        jc   .hsl_bad
         popad
         clc
         ret
 .hsl_fail:
-        call hbfs_journal_commit
+        ; hbfs_meta_write already attempted rollback.
 .hsl_bad:
         popad
         stc
@@ -969,6 +972,10 @@ hbfs_journal_begin:
         push ecx
         push esi
         call hbfs_write_superblock
+        jnc  .hjb_written
+        ; Never allow metadata writes without a durable dirty marker.
+        mov  dword [hbfs_journal_failed], 1
+.hjb_written:
         pop  esi
         pop  ecx
         pop  eax
@@ -1116,6 +1123,9 @@ hbfs_journal_log_sector:
 ; All registers preserved.
 ;-----------------------------------------------------------------------
 hbfs_journal_commit:
+        ; Never clear recovery state after a failed rollback.
+        cmp  dword [hbfs_read_only], 0
+        jne  .hjc_refuse
         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V2
         jb   .hjc_done
         cmp  dword [hbfs_journal_dirty], 1
@@ -1169,19 +1179,33 @@ hbfs_journal_commit:
         mov  dword [hbfs_super_buf + HBFS_SB_JRNL_STATE], 0
         mov  dword [hbfs_super_buf + HBFS_SB_JRNL_PTR],   0
         call hbfs_write_superblock
+        jc   .hjc_clean_failed
 
         popad
 .hjc_ret:
 .hjc_done:
+        clc
+        ret
+
+.hjc_clean_failed:
+        ; The marker may be durable, but the clean superblock is not.
+        ; Preserve the on-disk recovery state until a fresh mount.
+        mov  dword [hbfs_journal_failed], 1
+        mov  dword [hbfs_read_only], 1
+        popad
+        stc
         ret
 
 .hjc_commit_fail:
         popad
         call hbfs_journal_abort
+        stc
         ret
 
 .hjc_abort:
         call hbfs_journal_abort
+.hjc_refuse:
+        stc
         ret
 
 ;-----------------------------------------------------------------------
@@ -1191,10 +1215,43 @@ hbfs_journal_commit:
 ; All registers preserved.
 ;-----------------------------------------------------------------------
 hbfs_journal_abort:
+        cmp  dword [hbfs_read_only], 0
+        jne  .hja_refuse
         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V2
         jb   .hja_done
+        cmp  dword [hbfs_journal_dirty], 0
+        je   .hja_done
         pushad
         mov  dword [hbfs_journal_depth], 0
+
+        ; If no pre-image was logged and the on-disk superblock is still
+        ; clean, no metadata write was permitted. Restore the resident copy
+        ; without attempting another write to an unavailable disk.
+        cmp  dword [hbfs_journal_ptr], 0
+        jne  .hja_seal
+        mov  eax, HBFS_SUPERBLOCK_LBA
+        mov  ecx, 1
+        mov  edi, hbfs_jrnl_buf
+        call ata_read_sectors
+        jc   .hja_recovery_failed
+        cmp  dword [hbfs_jrnl_buf + HBFS_SB_JRNL_STATE], 0
+        jne  .hja_seal
+        mov  esi, hbfs_jrnl_buf
+        mov  edi, hbfs_super_buf
+        mov  ecx, 512 / 4
+        cld
+        rep  movsd
+        mov  eax, [hbfs_super_buf + HBFS_SB_JRNL_EPOCH]
+        mov  [hbfs_journal_epoch], eax
+        mov  dword [hbfs_bitmap_valid], 0
+        mov  dword [dir_cache_lba], -1
+        mov  dword [hbfs_journal_dirty], 0
+        mov  dword [hbfs_journal_failed], 0
+        mov  dword [hbfs_journal_n_logged], 0
+        popad
+        clc
+        ret
+.hja_seal:
 
         ; Seal the log with a commit marker at the write pointer. Replay stops
         ; at the first commit marker, so stale records left by an older
@@ -1219,6 +1276,7 @@ hbfs_journal_abort:
 
 .hja_replay:
         call hbfs_journal_recover
+        jc   .hja_recovery_failed
         ; The rollback put the logged copies back on disk. The resident
         ; superblock and bitmap still carry what the undone transaction did to
         ; them - the freed blocks, the raised free count - so both are stale:
@@ -1246,6 +1304,16 @@ hbfs_journal_abort:
         popad
 .hja_done:
         ret
+.hja_recovery_failed:
+        ; Leave the dirty disk for a later recovery. Refuse further writes.
+        mov dword [hbfs_read_only], 1
+        mov dword [hbfs_journal_failed], 1
+        mov dword [hbfs_bitmap_valid], 0
+        mov dword [dir_cache_lba], -1
+        popad
+.hja_refuse:
+        stc
+        ret
 
 ;-----------------------------------------------------------------------
 ; hbfs_journal_recover — replay UNDO log after unclean shutdown
@@ -1268,7 +1336,7 @@ hbfs_journal_recover:
         mov  ecx, 1
         lea  edi, [hbfs_jrnl_buf]           ; 1 KB private scratch
         call ata_read_sectors
-        jc   .hjr_done                     ; read error — stop recovery
+        jc   .hjr_fail                     ; retain dirty journal on I/O error
 
         ; Check magic
         cmp  dword [hbfs_jrnl_buf], HBFS_JRNL_MAGIC
@@ -1319,7 +1387,7 @@ hbfs_journal_recover:
         mov  ecx, 1
         lea  edi, [hbfs_jrnl_buf + 512]      ; read destination
         call ata_read_sectors
-        jc   .hjr_next              ; read error on data — skip
+        jc   .hjr_fail              ; do not silently lose a pre-image
 
         ; A record is only trustworthy if its payload matches the checksum in
         ; its header. A torn write (header landed, payload did not) would
@@ -1334,7 +1402,7 @@ hbfs_journal_recover:
         call crc32c
         pop  edx
         cmp  eax, edx
-        jne  .hjr_done              ; torn record — stop here, restore nothing
+        jne  .hjr_fail              ; refuse a torn pre-image
 .hjr_crc_ok:
 
         ; Restore original content to target LBA
@@ -1342,12 +1410,21 @@ hbfs_journal_recover:
         mov  ecx, 1
         mov  esi, hbfs_jrnl_buf + 512
         call ata_write_sectors
+        jc   .hjr_fail
 
 .hjr_next:
         inc  ebx
         jmp  .hjr_scan
 
 .hjr_done:
+        ; Reload the restored superblock before clearing the journal. The
+        ; entry-time buffer can contain the modified free-block count.
+        mov  eax, HBFS_SUPERBLOCK_LBA
+        mov  ecx, 1
+        mov  edi, hbfs_super_buf
+        call ata_read_sectors
+        jc   .hjr_fail
+        mov  dword [hbfs_bitmap_valid], 0
         ; Reset journal state
         mov  dword [hbfs_super_buf + HBFS_SB_JRNL_STATE], 0
         mov  dword [hbfs_super_buf + HBFS_SB_JRNL_PTR],   0
@@ -1358,8 +1435,14 @@ hbfs_journal_recover:
         ; Anything replayed came from disk, so the cached directory is stale.
         mov  dword [dir_cache_lba], -1
         call hbfs_write_superblock
+        jc   .hjr_fail
 
         popad
+        clc
+        ret
+.hjr_fail:
+        popad
+        stc
         ret
 .hjr_target: dd 0
 ; Returns: CF set on read error
@@ -1677,7 +1760,6 @@ hbfs_save_root_dir:
 .hsrd_done:
         call hbfs_journal_commit
         popad
-        clc
         ret
 .hsrd_err:
         call hbfs_journal_abort
@@ -1891,6 +1973,7 @@ hbfs_alloc_blocks:
         jc   .alloc_fail
 
         call hbfs_journal_commit
+        jc   .alloc_fail
 
         mov  eax, [ebp - 8]    ; Return first block number via EAX
         mov  [ebp + 28], eax   ; the slot pushad saved EAX in
@@ -2011,7 +2094,6 @@ hbfs_free_blocks:
         jc   .free_out
 
         call hbfs_journal_commit
-        clc
 .free_out:
         popad
         ret
@@ -2202,7 +2284,6 @@ hbfs_create_file:
 
         call hbfs_journal_commit
         popad
-        clc
         ret
 
 .quota_denied:
@@ -2641,7 +2722,6 @@ hbfs_delete_file_entry:
         call hbfs_save_root_dir
         jc  .hdfe_undone
         call hbfs_journal_commit
-        clc
         popad
         ret
 
@@ -2736,6 +2816,7 @@ hbfs_rename_entry:
         call hbfs_save_root_dir
         jc   .hre_abort
         call hbfs_journal_commit
+        jc   .hre_abort
         popad
         clc
         ret
@@ -2839,6 +2920,7 @@ hbfs_delete_tree:
         cmp  dword [hbfs_dt_atomic], 0
         je   .hdt_clean
         call hbfs_journal_commit
+        jc   .hdt_undone
 .hdt_clean:
         mov  dword [dir_cache_lba], -1
         call path_leave
@@ -3119,10 +3201,9 @@ hbfs_mkdir:        pushad
         call acl_apply_inherited
         jc   .hm_fail
         call hbfs_save_root_dir
+        jc   .hm_fail
         call hbfs_journal_commit
-
         popad
-        clc
         ret
 
 .hm_fail:
@@ -3903,6 +3984,7 @@ sys_defrag:
         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V2
         jb   .sdf_done
         call hbfs_journal_commit
+        jc   .sdf_fail
 
 .sdf_done:
         mov  eax, [.sdf_frag_cnt]
@@ -4303,6 +4385,7 @@ sys_chmod_v3:
         jc .schmod_fail
 
         call hbfs_journal_commit
+        jc   .schmod_fail
         mov dword [esp + 28], 0    ; EAX in saved pushad frame
         popad
         iretd
@@ -4358,6 +4441,7 @@ sys_chown_v3:
         call hbfs_flush_dir_entry
         jc .schown_fail
         call hbfs_journal_commit
+        jc   .schown_fail
         mov dword [esp + 28], 0
         popad
         iretd
@@ -4700,7 +4784,8 @@ hbfs_sync:
         call hbfs_meta_write
         jc .hs_failed
 
-        call hbfs_journal_commit        ; its own failures surface on the next mount
+        call hbfs_journal_commit
+        jc .hs_failed
 
 .hs_flush:
         mov dx, ATA_CMD
