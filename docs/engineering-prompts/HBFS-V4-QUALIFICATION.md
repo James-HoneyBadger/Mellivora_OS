@@ -36,11 +36,16 @@ Update each phase with date, commit, command, exit status, actual results, artif
 
 ## Phase 04 — complete v4 functional qualification
 
-Pending. Next after phases 02-03 are clean.
+- Harness fix: tests/test_v4_mount.py `region_digest` read the bitmap and root directory as sectors instead of block-sized regions (16 and 32 sectors instead of 128 and 256), so a read-only-mount write past the first sectors of either region went undetected. It now digests the full bitmap (16 blocks) and root directory (32 blocks).
+- Documentation audit: removed stale "v4 mounts read-only" comments in kernel/hbfs.inc and kernel/data.inc; v4 is writable when it declares the journal feature and read-only otherwise.
+- v4 matrix (tests/test_v4_mount.py, exit 0): mount/refusal, 8/8 checksum regions, fragmented and inline files, extent create/truncate/delete, descriptor I/O (fd_frag_test, fragload), program loader over a run list, v4 writer create/dir/read, reformat to a clean writable v4 volume, read-only refusal byte-identical, corrupted superblock/root refused byte-identical.
+- v3 feature matrix on the corrected version=3 image (all exit 0): `make check-streams`, `check-acl`, `check-compress`, `check-snapshot`, `check-volume`, `check-repair`, `check-crypt`.
+- Encryption compatibility: volume encryption remains v3 (AES-256-XTS) and is tested separately; no v4 encryption claim is made or switched.
+- Residual: none for this phase.
 
 ## Phase 05 — durability and full regression
 
-Pending. Depends on phases 03-04.
+Pending. Depends on phase 04 (clean).
 
 ## Phase 06 — default v4 and release prep
 

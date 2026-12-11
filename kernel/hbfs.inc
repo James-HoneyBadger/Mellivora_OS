@@ -53,7 +53,7 @@ HBFS_SB_ROOT_UID     equ 52          ; word: root UID
 HBFS_SB_ROOT_GID     equ 54          ; word: root GID
 
 ;-----------------------------------------------------------------------
-; HBFS v4 — verified, read-only in this build.
+; HBFS v4 — checksummed metadata, extents, snapshots and a write-ahead journal.
 ;
 ; v4 keeps every v3 field where it is and adds its own after them in the same
 ; sector, so a v3 reader still finds the geometry it expects. It adds a second
@@ -127,8 +127,8 @@ hbfs_init:
         call ata_read_sectors
         jc .read_error
 
-        ; Check magic. v4 uses a second magic in the same sector and is
-        ; mounted read-only; everything older is the v3 path below.
+        ; Check magic. v4 uses a second magic in the same sector; everything
+        ; older goes through the v3 path below.
         cmp dword [hbfs_super_buf], HBFS4_MAGIC
         je  .mount_v4
         cmp dword [hbfs_super_buf], HBFS_MAGIC
@@ -228,12 +228,12 @@ hbfs_init:
         ret
 
 ;-----------------------------------------------------------------------
-; HBFS v4 mount — verified and read-only.
+; HBFS v4 mount — every field checked and every metadata run verified.
 ;
-; Every field is checked before the volume is trusted, and the superblock,
-; bitmap and each directory run are verified against their CRC-32C. Writes
-; stay refused (hbfs_require_writable) until a v4 writer exists: a write
-; would have to restamp runs this build does not stamp.
+; The superblock, bitmap and each directory run are verified against their
+; CRC-32C. A volume that declares the journal feature is mounted writable
+; (every metadata write restamps its run); one that does not stays read-only,
+; because a write would have to restamp runs the build must not touch.
 ;-----------------------------------------------------------------------
 .mount_v4:
         cmp dword [hbfs_super_buf + 4], HBFS4_VERSION
@@ -416,8 +416,8 @@ hbfs_require_mounted:
 
 ;-----------------------------------------------------------------------
 ; hbfs_require_writable - refuse a mutation unless the mounted volume may be
-; written. A v4 volume mounts read-only in this build, so every writer goes
-; through here: the volume is intact, but nothing may stamp it yet.
+; written. Every writer goes through here: a v4 volume without the journal
+; feature, and an unmounted volume, stay refused and byte-identical.
 ; Returns: CF clear when writable, CF set (nothing written) when not.
 ;-----------------------------------------------------------------------
 hbfs_require_writable:
@@ -437,8 +437,8 @@ hbfs_format:
 
         ; A formatted volume is v4, unless it is being made encrypted: an
         ; encrypted volume is written through the block layer on the way out,
-        ; and this build mounts v3 read-write while v4 is read-only, so a crypt
-        ; volume is v3 with the crypt feature bit set.
+        ; and the crypt feature is not implemented for v4's checksummed runs,
+        ; so a crypt volume is v3 with the crypt feature bit set.
         ; (see hbfs_format_crypt below) This used to write version 2 with no
         ; feature word: the volume a user created in the OS was older than the
         ; one the builder ships, carried no checksums, and had to be upgraded

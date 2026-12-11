@@ -883,7 +883,7 @@ hbfs_run_count:  resd 1                     ; Records in hbfs_run_buf
 hbfs_bitmap_buf: resb HBFS_BITMAP_SIZE     ; Bitmap buffer (64KB)
 hbfs_bitmap_valid: resd 1                   ; 1 = hbfs_bitmap_buf matches the disk
 hbfs_mounted:    resd 1                     ; 1 = a volume passed mount checks (or was formatted)
-hbfs_read_only:  resd 1                     ; 1 = mounted volume must not be written (HBFS v4)
+hbfs_read_only:  resd 1                     ; 1 = mounted volume must not be written (v4 without a journal)
 hbfs_total_blocks: resd 1                   ; data blocks the mounted volume declares
 dir_cache_lba:   resd 1                     ; LBA of cached directory (0 = invalid)
 ; Why the last create refused: 1 no write access, 2 the directory is full,
