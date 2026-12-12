@@ -148,6 +148,7 @@ console_take:
         mov esi, rc_cmd
         call rc_strlen
         mov ecx, eax
+        mov [line_len], eax             ; .execute uses the full line, not the cursor
         mov edi, line_buffer
         add edi, eax                   ; the insert point, as the reader leaves it
         ; Capture from here. Not the shell's `>` buffer: the shell resets that

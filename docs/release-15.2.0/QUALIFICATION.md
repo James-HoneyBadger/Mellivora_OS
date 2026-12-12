@@ -315,3 +315,14 @@ DX4 Live USB passed boot, volatility and sentinel integrity; exact local logs
 page fault and Tetris-triggered reset observed. Physical install unqualified.
 Cold-boot persistence and full strict CI on final commit are not yet recorded.
 No tag or public release until final gates are reviewed.
+
+## December 11 — remote console regression
+
+CI on 2ef0455 passed the ISO and live installer jobs but failed two-machine
+networking step 24, remote `dir /docs`. The shell cursor-editing repair changed
+`.execute` to consume `line_len`; `console_take` still supplied only ECX and
+EDI, leaving `line_len` zero at the empty prompt. The candidate fix initializes
+`line_len` when taking the authenticated queued command. The existing two-node
+suite exercises one-shot and interactive remote commands. Fresh local control
+and patched images are being tested independently; final results are not yet
+recorded. No test bypass or timeout relaxation.
