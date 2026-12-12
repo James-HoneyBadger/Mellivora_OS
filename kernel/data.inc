@@ -500,7 +500,7 @@ msg_inst_start:    db "INSTALL_BEGIN", 0x0A, 0
 msg_inst_kern_size: db "INSTALL_KERNEL_SIZE ", 0
 msg_inst_ok:       db 0x0A, "  Installation complete.", 0x0A, 0
 msg_inst_complete: db "  Installation complete. Remove the installation media and press Enter to restart.", 0x0A, 0
-msg_inst_fail:     db 0x0A, "  Installation failed; the disk was not marked bootable.", 0x0A, 0
+msg_inst_fail:     db 0x0A, "  Installation failed; do not boot the target until a successful install.", 0x0A, 0
 msg_inst_small:    db "INSTALL_FAIL: disk too small", 0x0A, 0
 msg_inst_oversize: db "INSTALL_NOTE: disk larger than 2048 MiB; surplus left unallocated", 0x0A, 0
 msg_inst_denied:   db "INSTALL_FAIL: unsupported device", 0x0A, 0

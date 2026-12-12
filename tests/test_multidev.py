@@ -122,7 +122,8 @@ def make_sentinel(path: str, size_mb: int = 16) -> bytes:
     data = bytearray(rng.getrandbits(8) for _ in range(size_mb * 1024 * 1024))
     # A recognisable marker near the end, past the superblock LBA the boot scan
     # probes, so this disk is unambiguously not a filesystem.
-    data[-4096:-4080] = b"SENTINEL-UNTOUCHED"
+    marker = b"SENTINEL-UNTOUCHED"
+    data[-4096:-4096 + len(marker)] = marker
     with open(path, "wb") as f:
         f.write(data)
     return bytes(data)
@@ -161,13 +162,27 @@ def run_case(name: str, drives, commands, slots_expect, select_expect,
             check("boot device selected", select_expect in boot_text,
                   f"wanted {select_expect!r} in {boot_text!r}")
 
+            cat_outputs = []
             for cmd in commands:
+                mark = len(ser.text())
                 ser.send_line(cmd)
                 time.sleep(1.2)
+                if cmd.startswith("cat "):
+                    # Only output from the read command counts, never earlier
+                    # echo commands that contain the expected payload.
+                    cat_outputs.append(ser.text()[mark:])
             final_text = ser.text()
+            if len(cat_outputs) == 2 and len(expect_texts) == 2:
+                check("first read before append", expect_texts[0] in cat_outputs[0])
+                check("second read retains both lines", all(w in cat_outputs[1] for w in expect_texts))
             for want in expect_texts:
-                check(f"command output: {want!r}", want in final_text,
-                      f"missing {want!r}")
+                check(f"command output: {want!r}",
+                      any(want in out for out in cat_outputs),
+                      f"missing {want!r} from cat output")
+            for index, out in enumerate(cat_outputs):
+                check(f"cat {index + 1} completed without filesystem error",
+                      "File not found" not in out and "CPU EXCEPTION" not in out,
+                      repr(out))
             for bad in reject_texts:
                 check(f"no unexpected output: {bad!r}", bad not in final_text,
                       f"found {bad!r}")

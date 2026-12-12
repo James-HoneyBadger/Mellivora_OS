@@ -179,6 +179,9 @@ def case_volatile(iso: Path, tmp: str) -> None:
         mon = Monitor(mon_path)
         _wait_boot(ser, proc, mon)
         _send(ser, "echo gone-after-reboot > /volatile.txt")
+        out = _drive(ser, mon, "cat /volatile.txt", "gone-after-reboot")
+        if "gone-after-reboot" not in out:
+            raise AssertionError("RAM root file was never created")
 
         # The shell's own reboot command: this is the same restart the
         # installer's completion screen must perform, exercised here first.
@@ -186,7 +189,7 @@ def case_volatile(iso: Path, tmp: str) -> None:
             raise AssertionError("reboot did not return to the boot marker")
         time.sleep(0.5)
         out = _drive(ser, mon, "cat /volatile.txt", "File not found", wait=6.0)
-        if "gone-after-reboot" in out:
+        if "File not found" not in out or "gone-after-reboot" in out:
             raise AssertionError("RAM root file survived a reboot")
         print("PASS")
     finally:
@@ -196,7 +199,10 @@ def case_volatile(iso: Path, tmp: str) -> None:
 def case_sentinel_untouched(iso: Path, tmp: str) -> None:
     print("  live boot: sentinel disk left untouched ...", end=" ", flush=True)
     sentinel = Path(tmp) / "sentinel.img"
-    pattern = (b"MELLIVORA-SENTINEL-" * 40000)[: 16 * 1024 * 1024]
+    size = 16 * 1024 * 1024
+    marker = b"MELLIVORA-SENTINEL-"
+    pattern = (marker * ((size + len(marker) - 1) // len(marker)))[:size]
+    assert len(pattern) == size
     sentinel.write_bytes(pattern)
     before = _sha256(sentinel)
 
