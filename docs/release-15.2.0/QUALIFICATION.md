@@ -326,3 +326,33 @@ EDI, leaving `line_len` zero at the empty prompt. The candidate fix initializes
 suite exercises one-shot and interactive remote commands. Fresh local control
 and patched images are being tested independently; final results are not yet
 recorded. No test bypass or timeout relaxation.
+
+## December 12 — Dell qualification and recovery hardening
+
+Release scope: Dell x86 VM qualification replaces the UTM-specific gate.
+Burrows remains opt-in and experimental; its production-ready 1.0 target
+is Mellivora 16.0. Bare-metal support remains experimental.
+
+Candidate 57a00505e75fc5fe14b965fc236f3daefd345e29: all three GitHub CI
+jobs passed. Dell live ISO SHA-256:
+9b85be1b984496866a1e41576cf873e72a7c85c977b04a6eaaf9f017defda436.
+Maintainer confirmed interactive cold-boot file persistence in KVM.
+TCG 768 MiB install, disk-only boot, native program and strict fsck passed.
+Two KVM 768 MiB installs timed out during archive population while a large
+VM migration was writing to the same mechanical disk. A 128 MiB KVM
+installation completed, but the native-program check failed; offline strict
+fsck passed. No root cause established. Retest under normal load started after
+migration verification. Earlier failures are retained.
+
+PR 8 reconciliation: preserve the existing durable dirty-marker check and
+direct reverse undo. Incorporate the clean-journal guard and zero-record
+clean-superblock handling; do not import the older commit-marker-on-abort
+implementation. On an uncertain commit write or failed rollback cleanup,
+leave recovery state intact and refuse writes until remount. Installer now
+requires successful sync and a writable filesystem before marking bootable.
+Release workflow defers untracked packaging outputs until clean live
+publication, and verifies checksums before upload. Publication refuses
+missing ISO sidecars and incomplete capacity qualification. Lifecycle
+regressions passed locally, and the repaired full image built successfully.
+Fault-injection and renewed package qualification are still required.
+No release or tag yet; previous qualification does not certify these changes.

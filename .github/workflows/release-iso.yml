@@ -39,7 +39,7 @@ jobs:
 
       - name: Record selected 32-bit C toolchain
         run: |
-          sh tools/find_c_toolchain.sh | tee toolchain-report.txt
+          sh tools/find_c_toolchain.sh | tee "$RUNNER_TEMP/toolchain-report.txt"
 
       # Normalize build timestamps. Bit-for-bit reproducibility still requires
       # matching toolchains and an independent comparison.
@@ -53,10 +53,6 @@ jobs:
           make iso
           make iso-verify
           make iso-lite
-          gzip -9 -n -k mellivora.iso mellivora-lite.iso
-          sha256sum mellivora.iso mellivora-lite.iso \
-            mellivora.iso.gz mellivora-lite.iso.gz > SHA256SUMS
-          cat SHA256SUMS
 
       # Same gates as CI; the published live disc is the validated candidate,
       # never a rebuilt-after-testing copy. The live ISO is not byte-reproducible
@@ -65,8 +61,11 @@ jobs:
       - name: Build, gate and publish the live disc
         run: |
           python3 tools/live_iso.py publish --clean
-          gzip -9 -n -k mellivora-live.iso
-          sha256sum mellivora-live.iso mellivora-live.iso.gz >> SHA256SUMS
+          python3 tools/live_iso.py verify-published
+          cp "$RUNNER_TEMP/toolchain-report.txt" toolchain-report.txt
+          gzip -9 -n -k mellivora.iso mellivora-lite.iso mellivora-live.iso
+          sha256sum mellivora.iso mellivora-lite.iso mellivora-live.iso \
+            mellivora.iso.gz mellivora-lite.iso.gz mellivora-live.iso.gz > SHA256SUMS
           cat SHA256SUMS
 
       - name: Qualify mixed USB keyboard and Live USB
@@ -79,6 +78,9 @@ jobs:
 
       - name: Install the disc onto a blank disk and boot it
         run: python3 tests/test_iso.py --end-to-end
+
+      - name: Verify all package checksums
+        run: sha256sum -c SHA256SUMS
 
       - name: Attach the discs to the release
         env:

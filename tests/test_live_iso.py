@@ -246,7 +246,7 @@ def test_source_change_during_run_is_refused() -> None:
         fixture["source_fingerprint"] = _Sequence()
         with patched(**kw, **fixture):
             try:
-                code = li.publish(clean=False, keep=5, capacity=False)
+                code = li.publish(clean=False, keep=5, capacity=True)
             except li.LifecycleError as exc:
                 code = exc.code
         check("a source change during build/testing is refused",
@@ -422,6 +422,24 @@ def test_gate_image_is_a_read_only_copy() -> None:
                 check("an inconsistent published set refuses the gates",
                       "checksum" in str(exc), str(exc))
 
+            kw["PUBLISHED_ISO"].unlink()
+            try:
+                li.gate_image(out)
+                check("missing published ISO with sidecars refuses the gates", False)
+            except li.LifecycleError as exc:
+                check("missing published ISO with sidecars refuses the gates",
+                      exc.code == li.EXIT_PRECONDITION, str(exc))
+
+
+def test_publish_requires_capacity() -> None:
+    print("publication requires capacity qualification")
+    try:
+        li.publish(clean=False, keep=5, capacity=False)
+        check("partial validation cannot publish", False)
+    except li.LifecycleError as exc:
+        check("partial validation cannot publish",
+              exc.code == li.EXIT_PRECONDITION and "capacity" in str(exc), str(exc))
+
 
 def test_gates_do_not_build_the_published_disc() -> None:
     print("no quality gate builds the published disc")
@@ -465,6 +483,7 @@ def main() -> int:
     test_success_promotes_and_keeps_history()
     test_published_set_must_agree()
     test_gate_image_is_a_read_only_copy()
+    test_publish_requires_capacity()
     test_gates_do_not_build_the_published_disc()
     test_build_failure_keeps_the_previous_disc()
     if FAILED:

@@ -498,6 +498,10 @@ inst_perform:
         mov esi, wizard_verify
         call vga_print
         call hbfs_sync
+        test eax, eax
+        jnz .ipf_verify_fail
+        cmp dword [hbfs_read_only], 0
+        jne .ipf_verify_fail
         call inst_verify
         jc .ipf_verify_fail
 

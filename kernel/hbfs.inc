@@ -1199,11 +1199,9 @@ hbfs_journal_commit:
         mov  eax, edi
         mov  ecx, 1
         call ata_write_sectors
-        ; A commit marker that never reached the disk cannot close the
-        ; transaction. Marking the superblock clean anyway would leave metadata
-        ; changes with no recoverable transaction, so roll the pre-images back
-        ; to the last durable state instead.
-        jc   .hjc_commit_fail
+        ; A failed write can mean the marker reached disk but its flush failed.
+        ; Do not undo home sectors until recovery has classified the marker.
+        jc   .hjc_clean_failed
 
 .hjc_flush:
         ; Reset journal state and flush superblock
@@ -1230,12 +1228,6 @@ hbfs_journal_commit:
         stc
         ret
 
-.hjc_commit_fail:
-        popad
-        call hbfs_journal_abort
-        stc
-        ret
-
 .hjc_abort:
         call hbfs_journal_abort
 .hjc_refuse:
@@ -1253,6 +1245,8 @@ hbfs_journal_abort:
         jne  .hja_refuse
         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V2
         jb   .hja_v1_done
+        cmp  dword [hbfs_journal_dirty], 0
+        je   .hja_done
         pushad
         mov  dword [hbfs_journal_depth], 0
 
@@ -1317,26 +1311,31 @@ hbfs_journal_abort:
         mov  ecx, 1
         mov  edi, hbfs_super_buf
         call ata_read_sectors
-        jc   .hja_stale
+        jc   .hja_recovery_failed
         mov  eax, [hbfs_super_buf + HBFS_SB_JRNL_EPOCH]
         mov  [hbfs_journal_epoch], eax
-.hja_stale:
+        ; A failed initial dirty-marker write may have left a clean disk.
+        ; With no logged pre-images there is no cleanup write to perform.
+        cmp  dword [hbfs_journal_n_logged], 0
+        jne  .hja_clean
+        cmp  dword [hbfs_super_buf + HBFS_SB_JRNL_STATE], 0
+        jne  .hja_clean
+        jmp  .hja_reset
+.hja_clean:
+        mov  dword [hbfs_super_buf + HBFS_SB_JRNL_STATE], 0
+        mov  dword [hbfs_super_buf + HBFS_SB_JRNL_PTR], 0
+        call hbfs_write_superblock
+        jc   .hja_recovery_failed
+.hja_reset:
         mov  dword [hbfs_journal_dirty],  0
         mov  dword [hbfs_journal_failed], 0
         mov  dword [hbfs_journal_ptr],    0
         mov  dword [hbfs_journal_n_logged], 0
-        mov  dword [hbfs_super_buf + HBFS_SB_JRNL_STATE], 0
-        mov  dword [hbfs_super_buf + HBFS_SB_JRNL_PTR], 0
-        call hbfs_write_superblock
-        ; A failed clean-state flush after a successful undo is recoverable:
-        ; the pre-images are already back on disk, so the next mount sees a
-        ; dirty-but-empty (or already-undone) log and clears the marker. This
-        ; is not latched read-only - the volume is consistent - and the callers
-        ; above already report the operation itself as failed.
         ; The in-memory directory no longer matches the disk: force a reload.
         mov  dword [dir_cache_lba], -1
         popad
 .hja_done:
+        clc
         ret
 .hja_v1_done:
         ; A v1 volume has no journal to undo, but a failed transaction can

@@ -631,7 +631,7 @@ def gate_image(out_root: Path) -> Path:
     no published disc builds a candidate that the published path never sees.
     """
     out_root = Path(out_root)
-    if PUBLISHED_ISO.is_file():
+    if any(p.exists() for p in (PUBLISHED_ISO, PUBLISHED_SUM, PUBLISHED_MANIFEST)):
         info = verify_published()
         digest = info["sha256"]
         target = out_root / "current" / PUBLISHED_ISO.name
@@ -665,6 +665,8 @@ def gate_image(out_root: Path) -> Path:
 
 
 def publish(*, clean: bool, keep: int, capacity: bool) -> int:
+    if not capacity:
+        raise LifecycleError("publication requires the capacity matrix", EXIT_PRECONDITION)
     require_tools(with_qemu=True)
     assert_live_iso_overridable()
     assert_gates_present(capacity)
