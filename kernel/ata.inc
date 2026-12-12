@@ -973,7 +973,7 @@ ata_write_sectors_raw:
         mov ebx, [edi + ATA_DEV_PORT]
         mov edx, [edi + ATA_DEV_CTL]
         call ata_wait_complete
-        jc .werror_complete
+        jc .werror_flush
 
         popad
         clc
@@ -981,12 +981,36 @@ ata_write_sectors_raw:
 
 .werror:
         pop ecx
+        mov esi, .diag_data
+        jmp .werror_log
 .werror_complete:
-        popad
-        stc
-        ret
-
+        mov esi, .diag_complete
+        jmp .werror_log
+.werror_flush:
+        mov esi, .diag_flush
+        jmp .werror_log
 .werror_setup:
+        mov esi, .diag_setup
+.werror_log:
+        ; Record the last status before the retry wrapper resets the device.
+        ; Only failing paths print; no additional ATA port access or retry.
+        movzx eax, al
+        push eax
+        call serial_print
+        mov esi, .diag_lba
+        call serial_print
+        mov eax, [.awl_lba]
+        call serial_print_dec
+        mov esi, .diag_count
+        call serial_print
+        mov eax, [.awl_cnt]
+        call serial_print_dec
+        mov esi, .diag_status
+        call serial_print
+        pop eax
+        call serial_print_dec
+        mov al, 0x0A
+        call serial_putchar
         popad
         stc
         ret
@@ -1000,6 +1024,13 @@ ata_write_sectors_raw:
 .awl_lba: dd 0
 .awl_cnt: dd 0
 .awl_src: dd 0
+.diag_data:     db "ATA_WRITE_FAIL phase=data", 0
+.diag_complete: db "ATA_WRITE_FAIL phase=complete", 0
+.diag_flush:    db "ATA_WRITE_FAIL phase=flush", 0
+.diag_setup:    db "ATA_WRITE_FAIL phase=setup", 0
+.diag_lba:      db " lba=", 0
+.diag_count:    db " count=", 0
+.diag_status:   db " status=", 0
 
 ;-----------------------------------------------------------------------
 ; ATA retry wrappers - up to 3 attempts with a soft reset between them.
