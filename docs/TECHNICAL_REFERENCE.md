@@ -581,7 +581,7 @@ nothing is written, when:
 | Check | Refusal reason |
 | --- | --- |
 | Superblock read fails | I/O error — the disk may be failing, the data is still the user's |
-| Magic is not `'HBFS'` | Unknown format (this includes an HBFS v4 `'HBF4'` volume) |
+| Magic is neither `'HBFS'` nor the v4 `'HBF4'` | Unknown format (a v4 volume takes the path below) |
 | Version is 0 or greater than 3 | Version rules this kernel does not implement |
 | Block size or root/bitmap/data start differs from this build | A different on-disk layout would be read and written at the wrong LBAs |
 | Total blocks ≤ the journal area, or > `HBFS_BITMAP_SIZE × 8` | Unaddressable geometry |
@@ -595,14 +595,17 @@ explicit, confirmed shell command and is the only way to create a filesystem; it
 new superblock back before reporting success, so a write that never reached the disk is a
 failed format rather than a mounted volume.
 
-### HBFS v4 (read-only)
+### HBFS v4 (checksummed)
 
 v4 keeps the v3 layout and adds, in the same superblock sector, a second magic
 (`'HBF4'`), a feature word at 60, a generation counter, the high halves of the block
 counters and a CRC-32C at 76. Every metadata run also ends with a 4-byte CRC-32C over
 the run, read as zero while the checksum is computed.
 
-This build mounts a v4 volume **read-only**, after:
+A v4 volume is mounted **read-write when it declares the journal feature and
+read-only when it does not**; the checks below run either way, and a
+read-only mount refuses every write through `hbfs_require_writable`. The volume is
+mounted after:
 
 | Check | Detail |
 | --- | --- |
@@ -615,7 +618,10 @@ This build mounts a v4 volume **read-only**, after:
 | Bitmap CRC | the 64 KB bitmap run is verified before anything could allocate |
 | Directory CRC | every loaded directory run — root and each subdirectory — is verified; a failure discards the buffer, so a caller cannot read entries the mount rejected |
 
-Writes are refused through `hbfs_require_writable`, which a v4 mount always fails.
+A v4 volume without `HBFS4_FEATURE_JOURNAL` is mounted read-only: it has no undo log,
+so a half-applied metadata write could not be rolled back and writes are refused through
+`hbfs_require_writable`. `tests/test_v4_mount.py` proves that refusal leaves every
+metadata region byte-identical.
 
 A directory entry whose flags set `HBFS4_DE_EXTENTS` stores `start` as a metadata block
 of `{start, count}` runs rather than as data. `hbfs_map_block` translates a logical block

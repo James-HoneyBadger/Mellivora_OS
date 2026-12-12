@@ -231,6 +231,28 @@ HBFS block count always matches the file - a 64 MB disc is as valid as a
 See [install/README.md](../install/README.md) for how the installer works and
 the known limits (BIOS only, CD/DVD boot, fixed filesystem size).
 
+### The Live Disc
+
+`mellivora-live.iso` boots the real system from the optical disc with no hard
+disk: the loader copies a file-level archive into RAM, the kernel formats the
+RAM root and populates it file by file, and the shell, programs and installer
+run from RAM. Nothing on an attached disk is written until you choose to
+install. The boot menu offers **Try**, **Install**, **System Diagnostics** and
+**Boot from Hard Disk**, and it waits for a choice rather than timing out.
+
+```bash
+make live-publish     # build, gate and atomically publish mellivora-live.iso
+make live-status      # published hash, manifest and freshness
+```
+
+`make live-publish` runs the live, install, EHCI-keyboard and capacity gates
+against the exact bytes it then publishes, and leaves the published disc
+untouched if any gate fails. `make check-live`, `make check-install` and
+`make check-ehci-kbd` boot a read-only copy of the published disc and never
+rebuild it; `make live` refuses to overwrite a disc that has a manifest, so a
+qualified artifact cannot be replaced by accident. See [LIVE_INSTALL_DESIGN.md](LIVE_INSTALL_DESIGN.md) and
+[LIVE_ISO_LIFECYCLE.md](LIVE_ISO_LIFECYCLE.md).
+
 To build a disc whose bytes are reproducible (the same sources always produce
 the same sha256), set the standard `SOURCE_DATE_EPOCH`:
 
@@ -443,7 +465,7 @@ Mellivora_OS/
 ├── kernel.asm              Kernel entry and include graph (main file + 26 include modules)
 ├── Makefile                Build system
 ├── populate.py             HBFS image populator with subdirectory support
-├── CHANGELOG.md            Version history (tree version: v15.1.1)
+├── CHANGELOG.md            Version history (tree version: v15.2.0)
 ├── README.md               Project overview
 │
 ├── programs/               User-space assembly programs (~235 sources total)
@@ -467,6 +489,7 @@ Mellivora_OS/
     ├── USER_GUIDE.md        Shell command reference
     ├── PROGRAMMING_GUIDE.md Writing programs for Mellivora
     ├── TECHNICAL_REFERENCE.md Architecture and internals
+    ├── KNOWN_ISSUES.md      Open defects for this release
     └── TUTORIAL.md          Beginner walkthrough
 ```
 
@@ -524,3 +547,25 @@ qemu-system-i386 -m 128 \
   -drive file=mellivora.img,format=raw,if=ide -boot c \
   -serial stdio
 ```
+
+
+## Finishing a Live ISO installation
+
+After verification, select **Shut Down** (the default). Once the machine
+has stopped, disconnect the installation media and start the installed disk.
+Use **Restart** only if you have already removed the media.
+
+- UTM: stop the VM, open its settings and locate the removable CD/DVD
+  drive containing the ISO. Clear/eject the image, leaving the virtual hard
+  disk attached. Save the settings and start the VM.
+- QEMU: eject the optical image through the monitor if available, or
+  shut down and relaunch with the same virtual disk and without the ISO.
+- Other VM managers: disconnect the virtual optical drive or its ISO
+  in the VM's removable-media settings; do not remove the installed disk.
+- Physical BIOS-compatible PC: remove the installation disc (or applicable
+  boot media) before powering on again.
+
+If the optical boot menu reappears, choose **Boot from Hard Disk**.
+VM controls vary by version; the UTM workflow requires manual qualification.
+On hardware without supported ACPI power-off, follow the on-screen halt
+instructions and turn off the machine manually.

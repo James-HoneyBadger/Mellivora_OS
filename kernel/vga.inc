@@ -435,6 +435,23 @@ vga_render_scrollback:
         popad
         ret
 
+; Move one cell left without modifying the displayed character.
+vga_cursor_left_preserve:
+        pushad
+        cmp dword [vga_cursor_x], 0
+        je .prev_row
+        dec dword [vga_cursor_x]
+        jmp .update
+.prev_row:
+        cmp dword [vga_cursor_y], 0
+        je .update
+        dec dword [vga_cursor_y]
+        mov dword [vga_cursor_x], VGA_WIDTH - 1
+.update:
+        call vga_update_cursor
+        popad
+        ret
+
 ; Update hardware cursor position
 vga_update_cursor:
         pushad

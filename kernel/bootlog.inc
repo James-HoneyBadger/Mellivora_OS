@@ -805,6 +805,7 @@ log_acpi:        db "acpi: tables read, power hardware taken over", 0
 log_apic:        db "apic: interrupt controller chosen", 0
 log_fs:          db "hbfs: volume mounted", 0
 log_volumes:     db "volumes: partition table read", 0
+log_live:        db "live: RAM root formatted and populated", 0
 log_vfs:         db "vfs: file tables ready", 0
 log_sessions:    db "session: 0 exists for services, nobody logged on", 0
 log_services:    db "scm: boot and system services started", 0

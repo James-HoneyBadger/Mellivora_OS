@@ -129,13 +129,33 @@ ISO_DOCS = docs/INSTALL.md docs/USER_GUIDE.md docs/PROGRAMMING_GUIDE.md \
            docs/TECHNICAL_REFERENCE.md docs/TUTORIAL.md docs/API_REFERENCE.md \
            docs/NETWORKING_GUIDE.md install/docs/ISO_README.txt
 
+# Live optical disc (Phase 02). A file-level archive of the OS - not a disk
+# image - is loaded into RAM by the bootloader and the kernel formats the RAM
+# root and populates it file by file. See docs/LIVE_INSTALL_DESIGN.md.
+# LIVE_ISO and LIVE_ARC are overridable so tools/live_iso.py can stage a
+# candidate without disturbing the published image; `make live` keeps its
+# defaults and its existing behaviour.
+LIVE_ISO ?= mellivora-live.iso
+LIVE_ARC ?= live.arc
+LIVE_ARC_BUILDER = tools/build_live_archive.py
+LIVE_ISO_BUILDER = install/tools/build_live_iso.sh
+LIVE_TOOL = tools/live_iso.py
+# Every input of the live disc: the components themselves, the archive and ISO
+# builders, the boot loader sources, the toolchain selector and this Makefile.
+# The archive builder stages every programs/*.bin, so the fixture binaries
+# (HBX and PE samples) are live inputs too: without them an isolated build
+# would ship a disc with 16 fewer programs than an incremental one.
+LIVE_DEPS = $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN) $(LIB_BINS) $(LIVE_ARC_BUILDER) $(LIVE_ISO_BUILDER) \
+            install/boot/stage1.asm install/boot/liveboot.asm $(PROG_BINS) \
+            $(HBX_BINS) $(PE_FIXTURES) tools/find_c_toolchain.sh $(MAKEFILE_LIST)
+
 # Populate script
 POPULATE = python3 populate.py
 
 # Developer checks may skip unavailable emulators; release/CI gates must not.
 CHECK_ALLOW_SKIP ?= 1
 
-.PHONY: check-strict check-clean check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop check-bhive sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header FORCE
+.PHONY: check-strict check-clean check-fuzz check-usb all clean run run-32 run-iso run-serial console console-attach debug gdb symbols fsck programs populate image-rebuild full check check-parity check-parity-update check-toolchain check-boot check-desktop check-bhive sanitize iso iso-check iso-lite iso-verify test-iso sizes help dev count hbpkg check-hbpkg lint validate-constants validate-syscalls validate-version validate-permissions qa-sprint1 syscalls-json syscalls-md check-syscalls-json check-syscalls-md app-catalog check-app-catalog launcher-catalog check-launcher-catalog bench bench-check bench-baseline bench-trend bench-trend-check validate-manifest validate-manifest-coverage check-samples check-qemu check-runtime check-twovm check-loader check-crypt check-perf check-perf-update check-heap crash-test check-faults check-constants check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbfs-v4 check-journal-crash check-docs check-font check-command-table glyphs check-glyphs check-doc-claims check-cmodule syscall-header check-syscall-header live live-iso check-live check-install live-publish live-validate check-live-iso live-status live-watch live-watch-stop live-programs live-inputs check-multidev check-disk-fault live-gate-image check-live-artifact check-repair-cases FORCE
 
 all: $(IMAGE)
 
@@ -717,6 +737,103 @@ iso: $(ISO_DISK_IMAGE) $(ISO_TOOLS) $(ISO_DOCS) README.md LICENSE CHANGELOG.md
 	@install/tools/build_iso.sh --image $(ISO_DISK_IMAGE) --out $(ISO_FILE)
 	@echo "=== Installer ISO ready: $(ISO_FILE) ==="
 
+# Build the live optical disc (Phase 02). The archive is a file-level manifest
+# of the OS, assembled from the freshly built programs; the ISO then boots the
+# real kernel from the CD with no hard disk. Not an image copy: the kernel
+# formats a RAM root and populates it file by file.
+$(LIVE_ARC): $(LIVE_ARC_BUILDER) $(BOOT_BIN) $(STAGE2_BIN) $(KERNEL_BIN) $(PROG_BINS) $(LIB_BINS)
+	@echo "=== Building the live file archive ==="
+	@$(PYTHON) $(LIVE_ARC_BUILDER) $(LIVE_ARC) $(PROG_DIR)
+
+live: $(LIVE_DEPS)
+	@if [ "$(LIVE_ISO)" = "mellivora-live.iso" ] && [ -f "mellivora-live.manifest.json" ] && \
+	    [ "$${LIVE_ALLOW_OVERWRITE:-0}" != "1" ]; then \
+		echo "live: mellivora-live.iso is a published artifact with a manifest."; \
+		echo "      Use 'make live-publish' to replace it, or LIVE_ALLOW_OVERWRITE=1 for a scratch build."; \
+		exit 2; \
+	fi
+	@$(PYTHON) $(LIVE_ARC_BUILDER) $(LIVE_ARC) $(PROG_DIR)
+	@install/tools/build_live_iso.sh --kernel $(KERNEL_BIN) --archive $(LIVE_ARC) --out $(LIVE_ISO)
+	@echo "=== Live ISO ready: $(LIVE_ISO) ==="
+
+live-iso: live
+
+# The gates boot a read-only copy, never the published path. `live` used to be
+# their prerequisite, so running a gate rebuilt and replaced the qualified
+# disc - and left the checksum and manifest describing bytes that no longer
+# existed. tools/live_iso.py gate-image verifies the published set and copies
+# the image aside; a tree with no published disc builds a candidate that the
+# published path never sees.
+LIVE_GATE_ISO = .build/live-iso/gates/current/$(LIVE_ISO)
+
+live-gate-image:
+	@$(PYTHON) $(LIVE_TOOL) gate-image --out-dir .build/live-iso/gates
+
+# Proof that the published ISO, its checksum and its manifest agree. Offline,
+# so it can run before the slow gates.
+check-live-artifact:
+	@$(PYTHON) $(LIVE_TOOL) verify-published
+
+# Live boot gate (Phase 02): boots the CD with no disk and proves a working
+# read-write RAM filesystem, a user-mode program, volatility across the shell's
+# own reboot, and that an attached sentinel disk is left byte-for-byte
+# unchanged.
+check-live: live-gate-image
+	@LIVE_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_live.py --iso $(LIVE_GATE_ISO)
+
+# Native installer gate (Phase 03): installs onto a blank disk from the live
+# shell, boots the installed disk alone, and proves cancel, undersize refusal,
+# simulated write failure, and a second-disk sentinel left untouched.
+check-install: live-gate-image
+	@INSTALL_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_install.py --iso $(LIVE_GATE_ISO)
+
+# UTM keyboard gate: the machine that originally wedged the installer wizard
+# (i8042 disabled, USB keyboard on an EHCI controller) must reach the shell
+# and run a typed command.
+check-ehci-kbd: live-gate-image
+	@LIVE_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_ehci_keyboard.py --iso $(LIVE_GATE_ISO)
+
+# Automatic live ISO lifecycle (docs/LIVE_ISO_LIFECYCLE.md). live-publish
+# builds a candidate under .build/live-iso/, runs the genuine QEMU gates with
+# ALLOW_SKIP removed, and only then replaces $(LIVE_ISO) atomically together
+# with mellivora-live.iso.sha256 and mellivora-live.manifest.json. A failed
+# gate leaves the published image untouched.
+live-publish:
+	@$(PYTHON) $(LIVE_TOOL) publish $(LIVE_PUBLISH_ARGS)
+
+# Publication rules without QEMU: fingerprint, lock, no-skip preflight, atomic
+# replacement and generation retention (tests/test_live_iso.py).
+check-live-iso:
+	@python3 tests/test_live_iso.py
+	@if [ -f "mellivora-live.iso" ] || [ -f "mellivora-live.iso.sha256" ] || \
+	    [ -f "mellivora-live.manifest.json" ]; then \
+		$(PYTHON) $(LIVE_TOOL) verify-published; \
+	fi
+
+live-validate:
+	@$(PYTHON) $(LIVE_TOOL) validate $(LIVE_VALIDATE_ARGS)
+
+live-status:
+	@$(PYTHON) $(LIVE_TOOL) status
+
+# Optional debounced watcher: `make live-watch` republishes once edits have
+# been quiet for two minutes; `make live-watch-stop` stops it. It never boots
+# QEMU on every keystroke.
+live-watch:
+	@$(PYTHON) $(LIVE_TOOL) watch $(LIVE_WATCH_ARGS)
+
+live-watch-stop:
+	@$(PYTHON) $(LIVE_TOOL) watch --stop
+
+# Machine-readable inputs for tools/live_iso.py: the binaries the live archive
+# is built from (so a deleted program source cannot keep shipping) and the live
+# target's prerequisites.
+live-programs:
+	@printf '%s\n' $(PROG_BINS) $(HBX_BINS) $(PE_FIXTURES) $(LIB_BINS) | sed '/^$$/d'
+
+live-inputs:
+	@printf '%s\n' $(LIVE_DEPS) | sed '/^$$/d'
+
 # Same disc with a 64 MB payload: quicker to download, installs a smaller disk
 iso-lite:
 	@$(MAKE) --no-print-directory iso \
@@ -767,6 +884,18 @@ check-boot: $(POPULATE_STAMP)
 # syscall validation and networking, all driven over COM1 in QEMU.
 check-runtime: $(POPULATE_STAMP)
 	@RUNTIME_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_runtime.sh $(IMAGE)
+
+# Phase 01 gate: the multi-device ATA driver. Boots disposable copies with a
+# sentinel on the secondary channel (byte-for-byte unchanged), the disk on the
+# secondary master, the observed UTM CD-on-primary topology, and two disks that
+# both claim a filesystem (refused as ambiguous).
+check-multidev: $(POPULATE_STAMP)
+	@if ! command -v qemu-system-x86_64 >/dev/null 2>&1 && \
+	    [ ! -x "$$HOME/.local/bin/qemu-system-x86_64" ]; then \
+		echo "  SKIP  multi-device: no QEMU found"; \
+	else \
+		python3 tests/test_multidev.py $(IMAGE); \
+	fi
 
 # The M7 exit criterion on two machines: a virtual Ethernet segment joins two
 # QEMU guests running the same image through -snapshot overlays, and one shares
@@ -863,12 +992,28 @@ CRASH_ITERS ?= 5
 check-durability: $(POPULATE_STAMP) tools/crash_inject.py tools/fsck_hbfs.py
 	@CRASH_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_powercut.sh $(IMAGE)
 
+# One failing disk write at a time through a whole file create. A budget can
+# only fail the first writes (the journal refuses the rest), so this walks the
+# position instead and reaches the bitmap, the free count, the directory entry
+# and the commit marker. Each position gets its own boot, because the failure
+# leaves a recovery state the next mount replays; strict fsck closes the gate.
+check-disk-fault: $(POPULATE_STAMP)
+	@FAULT_SWEEP_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_hbfs_disk_fault.py
+
 # CONFIG.md section 10 item 1: crash the machine through a multi-value Sett
 # commit and require the store to be wholly old or wholly new. The judge runs in
 # the guest after the reboot, because the guest is what knows what the store
 # holds; the harness only checks which of the allowed words it said.
 check-sett-crash: $(POPULATE_STAMP) tools/crash_inject.py tools/qemu_drive.py
 	@CRASH_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) bash tests/test_sett_crash.sh $(IMAGE)
+
+# Every fault `repair` has to name and every fault it has to refuse. Each case
+# builds a disposable copy, injects one fault into the metadata, and requires
+# the report, the refusal-or-fix and offline strict fsck to agree. One process
+# per case: a long-lived driver process that has booted a dozen guests starts
+# missing boot markers, which says nothing about the filesystem.
+check-repair-cases: $(POPULATE_STAMP)
+	@REPAIR_ALLOW_SKIP=$(CHECK_ALLOW_SKIP) python3 tests/test_hbfs_repair.py
 
 # A deliberately corrupted volume, repaired from the shell, then checked again
 # by the offline tool. This is M3's recovery-console exit criterion as a gate.
@@ -903,7 +1048,7 @@ check-faults: $(POPULATE_STAMP)
 	echo "  PASS  all fault-injection runs"
 
 # Run regression tests (requires full build)
-check: full check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap check-desktop check-bhive check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-sett-crash check-repair check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg
+check: full check-parity check-cmodule check-samples check-boot check-runtime check-twovm check-loader check-crypt check-perf check-heap check-desktop check-bhive check-usb check-streams check-compress check-volume check-acl check-snapshot check-durability check-disk-fault check-sett-crash check-repair check-repair-cases check-smp fsck check-hbfs-checksum check-hbfs-extents check-hbfs-journal check-hbpkg check-multidev check-live-iso check-live check-install check-ehci-kbd
 	@bash tests/test_build.sh
 	@python3 tests/test_hbfs.py
 

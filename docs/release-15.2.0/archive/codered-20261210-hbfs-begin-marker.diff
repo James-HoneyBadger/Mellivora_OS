@@ -1,0 +1,114 @@
+diff --git a/kernel/data.inc b/kernel/data.inc
+index 73ac2f4..2c040e7 100644
+--- a/kernel/data.inc
++++ b/kernel/data.inc
+@@ -908,6 +908,8 @@ hbfs_journal_n_logged: resd 1
+ ; It must NOT alias hbfs_block_buf: callers log the very buffer they are about
+ ; to write, so logging through a shared scratch page would destroy the payload.
+ hbfs_jrnl_buf:      resb 1024
++hbfs_begin_failed:  resd 1       ; opening journal marker write failed
++hbfs_begin_super:  resb 512     ; exact pre-begin superblock for readback
+ ; What the last hbfs_delete_tree removed, and how deep a walk is.
+ hbfs_dt_files:      resd 1
+ hbfs_dt_blocks:     resd 1
+diff --git a/kernel/hbfs.inc b/kernel/hbfs.inc
+index 2ea05ad..e7c3d64 100644
+--- a/kernel/hbfs.inc
++++ b/kernel/hbfs.inc
+@@ -957,6 +957,17 @@ hbfs_journal_begin:
+         cmp  dword [hbfs_journal_depth], 1
+         jne  .hjb_done              ; nested — the outer transaction owns it
+ 
++        ; Preserve the clean superblock before attempting to open the log.
++        ; A failed write can be ambiguous: only a byte-for-byte readback can
++        ; establish that no durable transaction was started.
++        pushad
++        cld
++        mov  esi, hbfs_super_buf
++        mov  edi, hbfs_begin_super
++        mov  ecx, 512 / 4
++        rep movsd
++        popad
++        mov  dword [hbfs_begin_failed], 0
+         ; Reset pointer and set state in the in-memory superblock
+         mov  eax, [hbfs_journal_epoch]
+         inc  eax
+@@ -975,6 +986,11 @@ hbfs_journal_begin:
+         pop  esi
+         pop  ecx
+         pop  eax
++        jnc  .hjb_done
++        mov  dword [hbfs_begin_failed], 1
++        mov  dword [hbfs_journal_failed], 1
++        stc
++        ret
+ .hjb_done:
+         ret
+ 
+@@ -1215,9 +1231,42 @@ hbfs_journal_abort:
+         jne  .hja_refuse
+         cmp  dword [hbfs_super_buf + 4], HBFS_VERSION_V2
+         jb   .hja_done
++        cmp  dword [hbfs_journal_dirty], 1
++        jne  .hja_done
+         pushad
+         mov  dword [hbfs_journal_depth], 0
+ 
++        cmp  dword [hbfs_begin_failed], 1
++        jne  .hja_seal
++        cmp  dword [hbfs_journal_ptr], 0
++        jne  .hja_recovery_failed
++        mov  eax, HBFS_SUPERBLOCK_LBA
++        mov  ecx, 1
++        mov  edi, hbfs_super_buf
++        call ata_read_sectors
++        jc   .hja_recovery_failed
++        cld
++        mov  esi, hbfs_begin_super
++        mov  edi, hbfs_super_buf
++        mov  ecx, 512 / 4
++        repe cmpsd
++        jne  .hja_recovery_failed
++        cmp  dword [hbfs_super_buf + HBFS_SB_JRNL_STATE], 0
++        jne  .hja_recovery_failed
++        ; No opening marker reached disk and no pre-image was logged.
++        ; Restore volatile state without attempting another disk write.
++        mov  eax, [hbfs_super_buf + HBFS_SB_JRNL_EPOCH]
++        mov  [hbfs_journal_epoch], eax
++        mov  dword [hbfs_begin_failed], 0
++        mov  dword [hbfs_journal_dirty], 0
++        mov  dword [hbfs_journal_failed], 0
++        mov  dword [hbfs_journal_n_logged], 0
++        mov  dword [hbfs_bitmap_valid], 0
++        mov  dword [dir_cache_lba], -1
++        popad
++        clc
++        ret
++.hja_seal:
+         ; Seal the log with a commit marker at the write pointer. Replay stops
+         ; at the first commit marker, so stale records left by an older
+         ; transaction (which sit beyond the pointer) can never be replayed.
+@@ -2098,6 +2147,7 @@ hbfs_create_file:
+         ; the directory entry, so a crash can never leave allocated-but-orphan
+         ; blocks or an entry pointing at unallocated space.
+         call hbfs_journal_begin
++        jc .write_fail
+         ; Save parameters to local variables
+         mov [.save_size], ecx
+         mov [.save_data], edi
+@@ -2217,6 +2267,7 @@ hbfs_create_file:
+ 
+         ; Save directory
+         call hbfs_save_root_dir
++        jc .write_fail
+ 
+         ; Write file data to disk. An extent file's data lives in the runs
+         ; just allocated, so it is written run by run.
+@@ -2249,6 +2300,7 @@ hbfs_create_file:
+         jc   .write_fail
+ 
+         call hbfs_journal_commit
++        jc .write_fail
+         popad
+         clc
+         ret

@@ -1,12 +1,163 @@
 {
-	"version": "2.0.0",
-	"tasks": [
-		{
-			"label": "Run Mellivora OS (QEMU)",
-			"type": "shell",
-			"command": "make run",
-			"isBackground": true,
-			"problemMatcher": []
-		}
-	]
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Run Mellivora OS (QEMU)",
+      "type": "shell",
+      "command": "make run",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Qualification: host filesystem checks",
+      "type": "shell",
+      "command": "python3 tests/test_hbfs_format_selection.py && make check-hbfs-journal check-hbfs-checksum check-hbfs-extents",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "Qualification: documentation",
+      "type": "shell",
+      "command": "make check-docs check-doc-claims",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "Qualification: strict regression",
+      "type": "shell",
+      "command": "make check-strict",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "Qualification: guest v4 recovery",
+      "type": "shell",
+      "command": "make full && python3 tests/test_hbfs_v4_recovery.py",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "Qualification: Live ISO lifecycle",
+      "type": "shell",
+      "command": "make check-live-iso",
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      },
+      "runOptions": {
+        "instanceLimit": 1
+      }
+    },
+    {
+      "label": "Live ISO: build candidate",
+      "type": "shell",
+      "command": "python3 tools/live_iso.py build",
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Live ISO: validate ISO",
+      "type": "shell",
+      "command": "python3 tools/live_iso.py validate --iso mellivora-live.iso",
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Live ISO: publish (build + gates + atomic replace)",
+      "type": "shell",
+      "command": "python3 tools/live_iso.py publish",
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Live ISO: publish (clean isolated build)",
+      "type": "shell",
+      "command": "python3 tools/live_iso.py publish --clean",
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Live ISO: status",
+      "type": "shell",
+      "command": "python3 tools/live_iso.py status",
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Live ISO: start watcher",
+      "type": "shell",
+      "command": "python3 tools/live_iso.py watch --debounce 120",
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Live ISO: stop watcher",
+      "type": "shell",
+      "command": "python3 tools/live_iso.py watch --stop",
+      "problemMatcher": [],
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    }
+  ]
 }

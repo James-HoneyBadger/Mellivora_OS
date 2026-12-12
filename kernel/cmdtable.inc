@@ -62,6 +62,7 @@ cmd_table:
         CMDENT cmd_crypt_str, CAT_SYSTEM, sum_crypt, det_crypt
         CMDENT cmd_sett_str, CAT_SYSTEM, sum_sett, det_sett
         CMDENT cmd_label_str, CAT_SYSTEM, sum_label, det_label
+        CMDENT cmd_install_str, CAT_SYSTEM, sum_install, det_install
         CMDENT cmd_snapshot_str, CAT_SYSTEM, sum_snapshot, det_snapshot
         CMDENT cmd_locks_str, CAT_SYSTEM, sum_locks, det_locks
         CMDENT cmd_objects_str, CAT_SYSTEM, sum_objects, det_objects
@@ -374,6 +375,15 @@ det_snapshot:
         db "  written while it lives is copied first. info says how much of", 0x0A
         db "  the map is used. drop frees every saved block and the record,", 0x0A
         db "  which puts the free count back where it was. Root only.", 0x0A, 0
+sum_install: db "Install Mellivora OS onto a selected disk"
+det_install:
+        db "install", 0x0A
+        db "  List the ATA disks and choose one, then confirm Erase and", 0x0A
+        db "  Install (Go Back is the default), then type the disk model", 0x0A
+        db "  back. Formats the chosen disk, writes every archived file,", 0x0A
+        db "  stage 2 and the kernel, verifies them, and only then writes", 0x0A
+        db "  the boot sector. Refuses an undersized disk before writing", 0x0A
+        db "  and never touches the live RAM root or another disk.", 0x0A, 0
 sum_label: db "Name the volume"
 det_label:
         db "label [NAME]", 0x0A
@@ -536,7 +546,12 @@ det_fsck:
 sum_repair: db "Check and repair the filesystem", 0
 det_repair:
         db "repair [fix|journal]", 0x0A
-        db "  Compare the tree with the allocation bitmap.", 0x0A, 0
+        db "  Walk the tree against the allocation bitmap and the free", 0x0A
+        db "  count. Reports leaks, allocations a file needs but the bitmap", 0x0A
+        db "  forgot, blocks two entries name, and entries it cannot trust.", 0x0A
+        db "  fix rebuilds the bitmap and the count when nothing is shared", 0x0A
+        db "  or damaged, then checks the result; it refuses otherwise, and", 0x0A
+        db "  never calls a volume repaired while corruption remains.", 0x0A, 0
 sum_head: db "First lines of a file", 0
 det_head:
         db "head [-n N] [FILE]", 0x0A

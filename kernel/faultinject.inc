@@ -25,6 +25,7 @@ FI_OP_IO     equ 2              ; fail the next ECX disk writes
 FI_OP_NET    equ 3              ; drop the next ECX outgoing frames
 FI_OP_STATE  equ 4              ; report the armed counters
 FI_OP_TOTAL  equ 5              ; report how many faults were injected
+FI_OP_IO_AT  equ 6              ; fail EDX writes after ECX pass
 
 FI_ARM_ALLOC equ 1              ; STATE mask bits
 FI_ARM_IO    equ 2
@@ -37,6 +38,7 @@ fi_init:
         pushad
         mov dword [fi_alloc_left], 0
         mov dword [fi_io_left], 0
+        mov dword [fi_io_skip], 0
         mov dword [fi_net_left], 0
         mov dword [fi_alloc_hits], 0
         mov dword [fi_io_hits], 0
@@ -72,6 +74,18 @@ fi_alloc_gate:
 ;---------------------------------------
 fi_io_gate:
         push eax
+        ; IO_AT arms a position instead of a budget: the writes before it pass,
+        ; so a test can fail the commit marker rather than the first write of
+        ; the transaction, which a budget can never reach.
+        mov eax, [fi_io_skip]
+        test eax, eax
+        jz .fig_try
+        dec eax
+        mov [fi_io_skip], eax
+        pop eax
+        clc
+        ret
+.fig_try:
         mov eax, [fi_io_left]
         test eax, eax
         jz .fig_pass
@@ -131,6 +145,8 @@ sys_faultinject:
         je  .sfi_alloc
         cmp ebx, FI_OP_IO
         je  .sfi_io
+        cmp ebx, FI_OP_IO_AT
+        je  .sfi_io_at
         cmp ebx, FI_OP_NET
         je  .sfi_net
         cmp ebx, FI_OP_STATE
@@ -145,6 +161,7 @@ sys_faultinject:
         ; still ask afterwards whether the gate fired.
         mov dword [fi_alloc_left], 0
         mov dword [fi_io_left], 0
+        mov dword [fi_io_skip], 0
         mov dword [fi_net_left], 0
         xor eax, eax
         jmp .sfi_done
@@ -156,6 +173,13 @@ sys_faultinject:
 
 .sfi_io:
         mov [fi_io_left], ecx
+        xor eax, eax
+        jmp .sfi_done
+
+.sfi_io_at:
+        ; ECX writes pass, then EDX writes fail.
+        mov [fi_io_skip], ecx
+        mov [fi_io_left], edx
         xor eax, eax
         jmp .sfi_done
 

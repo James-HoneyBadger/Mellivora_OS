@@ -73,14 +73,24 @@ pmm_init:
         ; Below it live the kernel image, the program load window, the page
         ; tables, this allocator's own bitmap/tags and the heap window —
         ; handing any of that to a caller corrupts the kernel.
-        cmp eax, KERNEL_RESERVED_END
-        jge .e820_free
-        mov edx, KERNEL_RESERVED_END
+        ; Do not fold addresses above 4 GiB into the low-memory allocator.
+        cmp dword [esi + 4], 0
+        jne .e820_next
+        mov edi, KERNEL_RESERVED_END
+        cmp dword [BOOTINFO_LIVE], 1
+        jne .reserve_ready
+        ; The live loader uses the fixed 8..52 MiB window. Never seed a buddy
+        ; list there even if firmware E820 entries overlap or are malformed.
+        mov edi, 0x03400000
+.reserve_ready:
+        cmp eax, edi
+        jae .e820_free
+        mov edx, edi
         sub edx, eax
         cmp edx, ebx
-        jge .e820_next                  ; Entire region below the reserve
+        jae .e820_next
         sub ebx, edx
-        mov eax, KERNEL_RESERVED_END
+        mov eax, edi
 
 .e820_free:
         ; The kernel addresses physical memory 1:1, and user virtual space

@@ -1,7 +1,11 @@
 name: Release Installer Discs
 
-# A release with no artefacts is only a tag: publish the disc people actually
-# install from, its small variant, and the checksums that go with them.
+# A release with no artefacts is only a tag: publish the discs people actually
+# install from - the image installer, its small variant, the live optical disc
+# and the checksums that go with them. The live disc is built and gated by
+# tools/live_iso.py, so only a validated image is attached. Nothing is tagged
+# or released without maintainer authorisation; this workflow runs on an
+# existing, explicitly approved release.
 on:
   release:
     types: [published]
@@ -20,11 +24,13 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout the requested tag
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          # Build the commit the release actually points at, not the default
+          # branch tip.
           ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
+          fetch-depth: 0
 
       - name: Install build dependencies
         run: |
@@ -33,11 +39,11 @@ jobs:
 
       - name: Record selected 32-bit C toolchain
         run: |
-          sh tools/find_c_toolchain.sh | tee toolchain-report.txt
+          sh tools/find_c_toolchain.sh | tee "$RUNNER_TEMP/toolchain-report.txt"
 
       # Normalize build timestamps. Bit-for-bit reproducibility still requires
       # matching toolchains and an independent comparison.
-      - name: Build the discs
+      - name: Build the image installer discs
         env:
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
@@ -47,13 +53,34 @@ jobs:
           make iso
           make iso-verify
           make iso-lite
-          gzip -9 -n -k mellivora.iso mellivora-lite.iso
-          sha256sum mellivora.iso mellivora-lite.iso \
-            mellivora.iso.gz mellivora-lite.iso.gz > SHA256SUMS
+
+      # Same gates as CI; the published live disc is the validated candidate,
+      # never a rebuilt-after-testing copy. The live ISO is not byte-reproducible
+      # across runs (xorriso records staged file timestamps), so its checksum
+      # describes the attached artifact, which is uploaded below.
+      - name: Build, gate and publish the live disc
+        run: |
+          python3 tools/live_iso.py publish --clean
+          python3 tools/live_iso.py verify-published
+          cp "$RUNNER_TEMP/toolchain-report.txt" toolchain-report.txt
+          gzip -9 -n -k mellivora.iso mellivora-lite.iso mellivora-live.iso
+          sha256sum mellivora.iso mellivora-lite.iso mellivora-live.iso \
+            mellivora.iso.gz mellivora-lite.iso.gz mellivora-live.iso.gz > SHA256SUMS
           cat SHA256SUMS
+
+      - name: Qualify mixed USB keyboard and Live USB
+        run: |
+          python3 tests/test_ehci_keyboard.py --mixed --iso mellivora-live.iso
+          python3 install/tools/build_live_usb.py --iso mellivora-live.iso --out mellivora-live-usb.img
+          python3 tests/test_live.py --usb --iso mellivora-live-usb.img
+          sha256sum mellivora-live-usb.img > mellivora-live-usb.img.sha256
+          cat mellivora-live-usb.img.sha256 >> SHA256SUMS
 
       - name: Install the disc onto a blank disk and boot it
         run: python3 tests/test_iso.py --end-to-end
+
+      - name: Verify all package checksums
+        run: sha256sum -c SHA256SUMS
 
       - name: Attach the discs to the release
         env:
@@ -63,4 +90,7 @@ jobs:
           gh release upload "$TAG" \
             mellivora.iso mellivora-lite.iso \
             mellivora.iso.gz mellivora-lite.iso.gz \
+            mellivora-live.iso mellivora-live.iso.gz \
+            mellivora-live.iso.sha256 mellivora-live.manifest.json \
+            mellivora-live-usb.img mellivora-live-usb.img.sha256 \
             SHA256SUMS toolchain-report.txt --clobber

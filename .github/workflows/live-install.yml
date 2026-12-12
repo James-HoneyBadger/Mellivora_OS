@@ -1,0 +1,89 @@
+name: Live and native install
+
+# Builds the optical live disc and proves the genuine live/install path, not
+# the image-based installer: boot from the CD with no hard disk, operate a
+# volatile RAM root, install file-by-file onto a blank disk, boot the
+# installed disk alone, and refuse undersized destinations. The capacity
+# matrix sweeps the supported size range from the smallest disc that fits the
+# archive up to the 2 GiB filesystem ceiling.
+#
+# Publication is the same code path maintainers use locally:
+# `python3 tools/live_iso.py publish --clean` builds a candidate in an
+# isolated worktree of the checked-out commit, hashes it, runs every gate with
+# the ALLOW_SKIP variables removed, re-hashes it, and only then replaces
+# mellivora-live.iso. The artefacts uploaded below are the validated bytes;
+# a missing tool or a skipped gate fails the job instead of qualifying an
+# image.
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-install:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y nasm make python3 xorriso qemu-system-x86 \
+            clang lld binutils
+
+      # Written outside the checkout: `publish --clean` refuses a dirty tree, and
+      # an untracked report beside the sources is exactly that.
+      - name: Record selected 32-bit C toolchain
+        run: |
+          sh tools/find_c_toolchain.sh | tee "$RUNNER_TEMP/toolchain-report.txt"
+
+      - name: Publication rules (no QEMU)
+        run: make check-live-iso
+
+      # build + live boot gate + native install gate + EHCI keyboard gate +
+      # capacity matrix, with no skip switch. QEMU is required.
+      - name: Build, gate and publish the live disc
+        run: python3 tools/live_iso.py publish --clean
+
+      - name: Qualify mixed USB keyboard and Live USB
+        run: |
+          python3 tests/test_ehci_keyboard.py --mixed --iso mellivora-live.iso
+          python3 install/tools/build_live_usb.py --iso mellivora-live.iso --out mellivora-live-usb.img
+          python3 tests/test_live.py --usb --iso mellivora-live-usb.img
+          sha256sum mellivora-live-usb.img > mellivora-live-usb.img.sha256
+
+      - name: Show the published provenance manifest
+        run: |
+          cat mellivora-live.manifest.json
+          cat mellivora-live.iso.sha256
+
+      - name: Upload the validated disc
+        uses: actions/upload-artifact@v7
+        with:
+          name: mellivora-live-${{ github.sha }}
+          path: |
+            mellivora-live.iso
+            mellivora-live.iso.sha256
+            mellivora-live.manifest.json
+            mellivora-live-usb.img
+            mellivora-live-usb.img.sha256
+          retention-days: 7
+
+      - name: Upload gate logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mellivora-live-gate-logs-${{ github.sha }}
+          path: .build/live-iso/logs/
+          retention-days: 7
+          if-no-files-found: ignore

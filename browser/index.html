@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mellivora OS — Browser Edition</title>
+  <link rel="stylesheet" href="browser-edition.css">
+</head>
+<body>
+  <header>
+    <h1>Mellivora OS</h1>
+    <p class="sub">Browser Edition — a real kernel in your browser, no server, no accounts.</p>
+  </header>
+
+  <main>
+    <div id="screen-wrap">
+      <div id="screen">
+        <div id="text-screen" aria-label="emulator screen"></div>
+        <canvas id="canvas" width="640" height="400" hidden></canvas>
+      </div>
+      <div id="keyboard-capture" class="overlay" hidden>
+        <p>Click to capture the keyboard.</p>
+        <p class="hint">Press <kbd>Esc</kbd> to release.</p>
+      </div>
+    </div>
+
+    <section id="controls">
+      <button id="start" type="button">Start</button>
+      <button id="reset" type="button" disabled>Reset</button>
+      <button id="fullscreen" type="button">Fullscreen</button>
+      <button id="download" type="button" disabled>Download disk</button>
+      <label class="persist">
+        <input type="checkbox" id="persist">
+        Keep changes on this device
+      </label>
+      <p id="status" class="status">Stopped. Press Start to boot the machine.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Ephemeral by default: nothing is uploaded, relayed or stored on a server.
+       Enabling persistence uses this browser's own storage only.</p>
+  </footer>
+
+  <script type="module" src="browser-edition.js"></script>
+</body>
+</html>

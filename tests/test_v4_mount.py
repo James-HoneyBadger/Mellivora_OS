@@ -50,12 +50,15 @@ def region_digest(image: Path) -> str:
     """Digest of the metadata a read-only mount must not touch."""
     h = hashlib.sha256()
     with image.open("rb") as f:
-        for lba, blocks in ((SUPERBLOCK_LBA, 1),
-                            (SUPERBLOCK_LBA + 1, BITMAP_BLOCKS),
-                            (SUPERBLOCK_LBA + 1 + BITMAP_BLOCKS * 8,
-                             ROOT_DIR_BLOCKS)):
+        # The bitmap and root directory are block-sized regions, not sectors:
+        # digest their whole extent so a write past the first sector of either
+        # cannot slip through unnoticed.
+        for lba, sectors in ((SUPERBLOCK_LBA, 1),
+                             (SUPERBLOCK_LBA + 1, BITMAP_BLOCKS * 8),
+                             (SUPERBLOCK_LBA + 1 + BITMAP_BLOCKS * 8,
+                              ROOT_DIR_BLOCKS * 8)):
             f.seek(lba * 512)
-            h.update(f.read(blocks * 512))
+            h.update(f.read(sectors * 512))
     return h.hexdigest()
 
 
