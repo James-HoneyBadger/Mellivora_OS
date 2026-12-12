@@ -97,7 +97,7 @@ boot_select:
         ; them first and carry the values in registers.
         push ds
         movzx ebx, byte [boot_drive]
-        mov ecx, [memory_map_count]
+        movzx ecx, word [memory_map_count]
         mov ebp, [arc_size]
         mov esi, [kernel_size]
         mov dl, [boot_mode]
@@ -399,9 +399,16 @@ load_file:
         mov eax, [copy_bytes]
         shr eax, 1
         mov cx, ax
+        ; BIOS implementations need not preserve segment registers.
+        push ds
+        push es
+        push ds
+        pop es
         mov si, xmem_gdt
         mov ah, 0x87
         int 0x15
+        pop es
+        pop ds
         jc .lf_fail
         ; advance
         movzx eax, word [cd_chunk]
@@ -426,6 +433,10 @@ detect_memory:
         xor bp, bp
         mov edx, 0x534D4150
 .dm_loop:
+        cmp bp, 59
+        jae .dm_done
+        mov edx, 0x534D4150
+        mov dword [es:di + 20], 1
         mov eax, 0xE820
         mov ecx, 24
         int 0x15
@@ -615,6 +626,10 @@ pmode_entry:
         mov gs, ax
         mov ss, ax
         mov esp, 0x9FC00
+        cld
+        ; Capture the loaded header before the kernel can touch any RAM.
+        mov eax, [ARC_BASE]
+        mov [0x528], eax
         jmp dword 0x08:0x00100000
 
 [BITS 16]
@@ -636,17 +651,52 @@ cd_read_sector:
 ; cd_read - INT 13h AH=42h extended read (2048-byte CD sectors)
 ;-----------------------------------------------------------------------
 cd_read:
+%ifdef USB_LIVE
+        ; ISO9660 logical sectors are 2048 bytes, USB-HDD EDD sectors 512.
+        ; The ISO starts at USB LBA 256, separate from the bootstrap.
+        shl dword [dap_lba], 2
+        add dword [dap_lba], 256
+        shl word [dap_count], 2
+%endif
+        mov ax, [dap_count]
+        mov [read_expected], ax
+        mov byte [read_retries], 3
+.retry:
+        mov ax, [read_expected]
+        mov [dap_count], ax
+        push ds
+        push es
         mov si, dap
         mov dl, [boot_drive]
         mov ah, 0x42
         int 0x13
-        jnc .ok
+        pop es
+        pop ds
+        jc .read_error
+        mov ax, [dap_count]
+        cmp ax, [read_expected]
+        je .ok
+        mov ah, 0x09                   ; short transfer
+.read_error:
         mov [last_err], ah
+        dec byte [read_retries]
+        jz .failed
+        push ds
+        push es
+        mov dl, [boot_drive]
+        xor ah, ah
+        int 0x13
+        pop es
+        pop ds
+        jmp .retry
+.failed:
         stc
         ret
 .ok:
         clc
         ret
+read_expected: dw 0
+read_retries: db 0
 
 ;-----------------------------------------------------------------------
 ; print helpers
@@ -766,6 +816,12 @@ boot_menu:
 ; chainload_hd - read the first hard disk's MBR and jump to it
 ;-----------------------------------------------------------------------
 chainload_hd:
+%ifdef USB_LIVE
+        ; BIOS may map the USB stick as 0x80. Do not guess another disk.
+        mov si, msg_usb_restart
+        call print
+        jmp boot_select
+%endif
         mov si, msg_hd
         call print
         mov dword [hd_dap_lba], 0
@@ -821,8 +877,15 @@ msg_menu:      db "  Mellivora OS", 13, 10
                db "  1. Try Mellivora OS", 13, 10
                db "  2. Install Mellivora OS", 13, 10
                db "  3. System Diagnostics", 13, 10
+%ifdef USB_LIVE
+               db "  4. Return to internal disk (remove USB and restart)", 13, 10
+%else
                db "  4. Boot from Hard Disk", 13, 10
+%endif
                db "  Choose (1-4): ", 0
+%ifdef USB_LIVE
+msg_usb_restart: db "Remove USB and restart to boot the internal disk.",13,10,0
+%endif
 msg_hd:        db "Booting from hard disk...", 13, 10, 0
 msg_hd_fail:   db "No bootable hard disk found.", 13, 10, 0
 

@@ -2,6 +2,14 @@
 
 ## v15.2.0 - HBFS durability, live disc and installer consolidation
 
+- Added a legacy BIOS Live USB image with the same RAM-based Try environment.
+- USB: scan beyond the first root port and locate a full-speed boot keyboard
+  behind a single-level UHCI hub; UTM installation and disk boot confirmed.
+- Hardened BIOS reads, memory reservations and live archive diagnostics.
+- December 11, 2026: first interactive bare-metal boot on a Dell Core 2 PC.
+  Physical hardware remains an experimental preview; ACPI and application
+  stability are deferred to 15.3.0. Do not install onto a physical disk.
+
 - Shell: cursor movement no longer erases displayed characters; mid-line
   Backspace and execution of a complete edited command are corrected.
 - Live boot stops with a recovery message if RAM root setup fails, rather

@@ -56,9 +56,12 @@ def _boot(iso: Path, disk: Path | None, tmp: str):
     machine = machine_args()
     mon_path = os.path.join(tmp, "mon.sock")
     ser_path = os.path.join(tmp, "serial.sock")
-    argv = [qemu] + machine + [
-        "-drive", f"file={iso},media=cdrom,if=ide,index=0,cache=writethrough",
-        "-boot", "d", "-display", "none",
+    usb = "--usb" in sys.argv
+    media = (["-drive", f"file={iso},format=raw,if=none,id=liveusb,cache=writethrough",
+              "-device", "usb-storage,drive=liveusb,bootindex=1"] if usb else
+             ["-drive", f"file={iso},media=cdrom,if=ide,index=0,cache=writethrough", "-boot", "d"])
+    argv = [qemu] + machine + media + [
+        "-display", "none",
         "-serial", f"unix:{ser_path},server=on,wait=on",
         "-monitor", f"unix:{mon_path},server,nowait",
     ]
@@ -144,7 +147,7 @@ def _required_markers(text: str) -> None:
 
 
 def case_boot_and_fs(iso: Path, tmp: str) -> None:
-    print("  live boot: optical boot with no hard disk ...", end=" ", flush=True)
+    print("  live boot: removable media boot with no hard disk ...", end=" ", flush=True)
     proc, mon_path, ser_path = _boot(iso, None, tmp)
     try:
         ser = SerialConsole(ser_path)
@@ -204,7 +207,8 @@ def case_sentinel_untouched(iso: Path, tmp: str) -> None:
         boot_text = _wait_boot(ser, proc, mon)
         # The CD is primary master (P) and the disk secondary master (A):
         # the live session must see both without ever writing to the disk.
-        if "ATA_SLOTS P-A-" not in boot_text:
+        expected = "ATA_SLOTS --A-" if "--usb" in sys.argv else "ATA_SLOTS P-A-"
+        if expected not in boot_text:
             raise AssertionError(
                 "expected CD primary, disk secondary topology; got:\n" + boot_text)
         _send(ser, "echo live-write-only > /sentinel-test.txt")
@@ -242,6 +246,7 @@ def main() -> int:
         print("FAIL  live boot test: no QEMU found")
         return 1
 
+    media_before = _sha256(iso)
     workdir = Path(tempfile.mkdtemp(prefix="mellivora-live-"))
     try:
         case_boot_and_fs(iso, str(workdir))
@@ -254,7 +259,9 @@ def main() -> int:
             shutil.rmtree(workdir, ignore_errors=True)
 
     print()
-    print("live boot: all checks passed")
+    if _sha256(iso) != media_before:
+        raise AssertionError("Live boot media modified")
+    print("live boot: all checks passed; boot media unchanged")
     return 0
 
 

@@ -69,6 +69,14 @@ jobs:
           sha256sum mellivora-live.iso mellivora-live.iso.gz >> SHA256SUMS
           cat SHA256SUMS
 
+      - name: Qualify mixed USB keyboard and Live USB
+        run: |
+          python3 tests/test_ehci_keyboard.py --mixed --iso mellivora-live.iso
+          python3 install/tools/build_live_usb.py --iso mellivora-live.iso --out mellivora-live-usb.img
+          python3 tests/test_live.py --usb --iso mellivora-live-usb.img
+          sha256sum mellivora-live-usb.img > mellivora-live-usb.img.sha256
+          cat mellivora-live-usb.img.sha256 >> SHA256SUMS
+
       - name: Install the disc onto a blank disk and boot it
         run: python3 tests/test_iso.py --end-to-end
 
@@ -82,4 +90,5 @@ jobs:
             mellivora.iso.gz mellivora-lite.iso.gz \
             mellivora-live.iso mellivora-live.iso.gz \
             mellivora-live.iso.sha256 mellivora-live.manifest.json \
+            mellivora-live-usb.img mellivora-live-usb.img.sha256 \
             SHA256SUMS toolchain-report.txt --clobber

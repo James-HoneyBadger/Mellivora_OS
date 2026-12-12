@@ -85,9 +85,16 @@ live_boot_init:
 ;-----------------------------------------------------------------------
 live_populate:
         pushad
+        mov dword [.lp_cur], 0
+        mov dword [.lp_total], 0
+        mov dword [.lp_count], 0
+        mov dword [.lp_reason], 1
+        cmp dword [live_arc_size], 12
+        jb .lp_bad
         mov esi, [live_arc_base]
         cmp dword [esi + 0], ARC_MAGIC
         jne .lp_bad
+        mov dword [.lp_reason], 2
 
         ; Truncation and bounds: the archive must fit where the loader said it
         ; is, and its CRC is over exactly the bytes this run is about to read.
@@ -106,6 +113,7 @@ live_populate:
         sub ecx, 12
         jc .lp_bad
         call crc32c
+        mov [.lp_actual_crc], eax
         cmp eax, [.lp_crc]
         jne .lp_crc_bad
 
@@ -116,7 +124,15 @@ live_populate:
 .lp_loop:
         cmp dword [.lp_count], 0
         je .lp_ok
+        mov dword [.lp_reason], 4
         mov esi, [.lp_cur]
+        mov eax, esi
+        sub eax, [live_arc_base]
+        jc .lp_bad
+        add eax, ARC_HDR
+        jc .lp_bad
+        cmp eax, [live_arc_size]
+        ja .lp_bad
 
         movzx eax, byte [esi + 0]       ; parent_len
         movzx ebx, byte [esi + 1]       ; name_len
@@ -133,6 +149,16 @@ live_populate:
         mov [.lp_name], ebp
         lea ecx, [ebp + ebx + 1]        ; next entry
         mov [.lp_next], ecx
+        sub ecx, [live_arc_base]
+        jc .lp_bad
+        cmp ecx, [live_arc_size]
+        ja .lp_bad
+        cmp dword [.lp_type], 1
+        ja .lp_bad
+        cmp byte [ebp - 1], 0
+        jne .lp_bad
+        cmp byte [ebp + ebx], 0
+        jne .lp_bad
 
         ; A file whose data reaches past the archive would read the loader's
         ; other reservations; refuse it rather than copy garbage.
@@ -140,11 +166,13 @@ live_populate:
         je .lp_no_bounds
         mov eax, [esi + ARC_OFF_DATA]
         add eax, [.lp_size]
+        jc .lp_bad
         cmp eax, [live_arc_size]
         ja .lp_bad
 .lp_no_bounds:
 
         ; chdir to the parent (absolute or relative), then create the entry.
+        mov dword [.lp_reason], 5
         mov esi, edi
         call cmd_cd_internal
         test eax, eax
@@ -152,6 +180,7 @@ live_populate:
 
         cmp dword [.lp_type], 0
         je .lp_mkdir
+        mov dword [.lp_reason], 6
         mov edx, FTYPE_FILE
         mov esi, [.lp_name]
         mov ecx, [.lp_size]
@@ -160,6 +189,7 @@ live_populate:
         jc .lp_bad
         jmp .lp_advance
 .lp_mkdir:
+        mov dword [.lp_reason], 7
         mov esi, [.lp_name]
         call hbfs_mkdir
         jc .lp_bad
@@ -195,11 +225,63 @@ live_populate:
         jmp .lp_loop
 
 .lp_crc_bad:
+        mov dword [.lp_reason], 3
         mov esi, msg_live_crc
+        call vga_print
         call serial_print
-        jmp .lp_bad
+        mov esi, .lp_crc_label
+        call vga_print
+        mov eax, [.lp_crc]
+        call vga_print_hex
+        mov al, 32
+        call vga_putchar
+        mov eax, [.lp_actual_crc]
+        call vga_print_hex
+        call vga_newline
 .lp_bad:
+        mov esi, .lp_error_label
+        call vga_print
+        call serial_print
+        mov eax, [.lp_reason]
+        call vga_print_dec
+        call serial_print_dec
+        mov esi, .lp_entry_label
+        call vga_print
+        call serial_print
+        mov eax, [.lp_total]
+        sub eax, [.lp_count]
+        call vga_print_dec
+        call serial_print_dec
+        call vga_newline
+        mov esi, .lp_magic_label
+        call vga_print
+        mov eax, [0x528]
+        call vga_print_hex
+        mov al, 32
+        call vga_putchar
+        mov eax, [live_dx_before]
+        call vga_print_hex
+        mov al, 32
+        call vga_putchar
+        mov eax, [live_dx_after]
+        call vga_print_hex
+        mov al, 32
+        call vga_putchar
+        mov eax, [live_arc_base]
+        mov eax, [eax]
+        call vga_print_hex
+        call vga_newline
+        mov esi, .lp_base_label
+        call vga_print
+        mov eax, [live_arc_base]
+        call vga_print_hex
+        mov al, 32
+        call vga_putchar
+        mov eax, [live_arc_size]
+        call vga_print_hex
+        call vga_newline
         mov esi, msg_live_bad
+        call vga_print
         call serial_print
         popad
         stc
@@ -211,6 +293,13 @@ live_populate:
         clc
         ret
 
+.lp_reason: dd 0
+.lp_actual_crc: dd 0
+.lp_crc_label: db "LIVE: CRC expected / actual: ",0
+.lp_error_label: db "LIVE: error code ",0
+.lp_entry_label: db " at entry ",0
+.lp_magic_label: db "LIVE: magic loader/pre/post PMM/now: ",0
+.lp_base_label: db "LIVE: archive address / bytes (hex): ",0
 .lp_count: dd 0
 .lp_cur:   dd 0
 .lp_next:  dd 0
@@ -225,3 +314,6 @@ live_progress_msg: db "  Installed archive entries: ",0
 live_progress_of: db " / ",0
 live_progress_nl: db 10,0
 live_populate.lp_total: dd 0
+
+live_dx_before: dd 0
+live_dx_after: dd 0

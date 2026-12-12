@@ -1,7 +1,6 @@
 # 15.2.0 qualification ledger
 
-Status: HOLD. Local qualification is green on `8bda852`; GitHub CI, the UTM
-human matrix and maintainer approval are outstanding.
+Status: maintainer approved scope for 15.2.0 on 2026-12-11; final CI and publication pending. Earlier evidence below is historical. Bare-metal support is an experimental preview, not a qualified installation target.
 
 | Phase | Status | Evidence |
 | --- | --- | --- |
@@ -304,3 +303,15 @@ PASS), not in the working tree, so no stale build product could be packaged.
   uploaded.
 - Recommendation: **HOLD** until CI is green on this commit and the UTM matrix
   is completed by the maintainer.
+
+## December 11 — interactive QA and release scope
+
+Maintainer approved 15.2.0 for release as a VM-focused operating system. UTM
+interactive USB keyboard, installer navigation, native installation and disk-only
+boot confirmed by operator after the hub repair; not every UTM matrix row was
+repeated. Earlier PS/2 QEMU disk persistence and filesystem operations passed.
+DX4 Live USB passed boot, volatility and sentinel integrity; exact local logs
+`bare-metal-dx4-qa.log`. Dell boot, RAM root and shell/ls confirmed; ACPI DSDT
+page fault and Tetris-triggered reset observed. Physical install unqualified.
+Cold-boot persistence and full strict CI on final commit are not yet recorded.
+No tag or public release until final gates are reviewed.

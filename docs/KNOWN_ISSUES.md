@@ -10,18 +10,26 @@ ship if they are documented here.
 
 ## Open
 
-### HIGH — UTM USB keyboard path fails interactive QA
+### EXPERIMENTAL — physical PC support
 
-The boot menu accepts input but the guest shell does not. The standalone
-PS/2 QEMU control works. UTM exposes multiple USB input devices; the kernel
-currently enumerates only the first connected root port. The single-device
-EHCI test does not qualify UTM. Use QEMU with PS/2 input for evaluation.
+The Dell Core 2 test machine booted the DX4 Live USB, populated its RAM root,
+and accepted shell commands. An ACPI table scan page fault and a reset on
+launching Tetris were observed. Bare-metal use is a technology preview;
+physical installation is not qualified. Use Try only, preferably with internal
+storage disconnected. The USB image requires legacy BIOS/EDD, not UEFI.
 
-### HIGH — intermittent live root setup failure
+### MEDIUM — intermittent live root setup failure
 
-One warm optical reboot reported an invalid or truncated archive. The kernel
-now stops before exposing an incomplete root; the underlying cause is not yet
-resolved. Repeated optical boots and a fault-injection test are required.
+An earlier warm optical reboot and Dell trials failed archive validation.
+DX4 adds BIOS read retry/length checks and explicit memory reservation; the
+Dell reached its shell, and all DX4 USB live gates passed. Root cause is not
+conclusively established; failures halt before the normal shell or installer.
+
+### MEDIUM — USB controller coverage
+
+UTM installation and independent disk boot succeeded after the basic UHCI hub
+keyboard repair. One active USB device, single-level full-speed hubs only;
+multiple controllers, nested hubs and xHCI are not comprehensively supported.
 
 ### MEDIUM — optical boot order after installation
 

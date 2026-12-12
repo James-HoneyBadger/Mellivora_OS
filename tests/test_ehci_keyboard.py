@@ -61,6 +61,8 @@ def main() -> int:
         "-device", "usb-ehci",
         "-device", "usb-kbd",
     ]
+    if "--mixed" in sys.argv:
+        argv = argv[:-4] + ["-usb", "-device", "usb-tablet,bus=usb-bus.0", "-device", "usb-mouse,bus=usb-bus.0", "-device", "usb-kbd,bus=usb-bus.0"]
     proc = subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         ser = SerialConsole(ser_path)

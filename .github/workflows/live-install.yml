@@ -55,6 +55,13 @@ jobs:
       - name: Build, gate and publish the live disc
         run: python3 tools/live_iso.py publish --clean
 
+      - name: Qualify mixed USB keyboard and Live USB
+        run: |
+          python3 tests/test_ehci_keyboard.py --mixed --iso mellivora-live.iso
+          python3 install/tools/build_live_usb.py --iso mellivora-live.iso --out mellivora-live-usb.img
+          python3 tests/test_live.py --usb --iso mellivora-live-usb.img
+          sha256sum mellivora-live-usb.img > mellivora-live-usb.img.sha256
+
       - name: Show the published provenance manifest
         run: |
           cat mellivora-live.manifest.json
@@ -68,6 +75,8 @@ jobs:
             mellivora-live.iso
             mellivora-live.iso.sha256
             mellivora-live.manifest.json
+            mellivora-live-usb.img
+            mellivora-live-usb.img.sha256
           retention-days: 7
 
       - name: Upload gate logs

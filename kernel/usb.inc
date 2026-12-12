@@ -737,6 +737,8 @@ usb_hid_start:
         call usb_log_hid
         jmp .out
 .fail:
+        mov dword [usb_hid_ep], 0
+        mov dword [usb_hid_armed], 0
         LOGBOOT LOG_WARN, msg_usb_no_hid
         jmp .out
 .no_hid:
@@ -864,6 +866,8 @@ usb_intr_in:
 ; descriptor is re-armed. The drain is bounded so one tick cannot get stuck.
 ;---------------------------------------
 usb_hid_poll:
+        cmp dword [usb_enum_busy], 0
+        jne .enum_wait
         cmp dword [usb_hc], 1
         je ehci_hid_poll
         pushad
@@ -894,6 +898,7 @@ usb_hid_poll:
         jmp .drain
 .out:
         popad
+.enum_wait:
         ret
 
 ;---------------------------------------
@@ -2023,27 +2028,50 @@ usb_port_reset:
 usb_enumerate:
         pushad
         mov dword [usb_dev_present], 0
-
-        ; Which port has the device? QEMU's default machine puts the first
-        ; plugged device on the second root port, so assuming port one is how
-        ; this spent an afternoon resetting an empty port.
-        xor ebp, ebp                    ; port index
+        mov dword [usb_enum_busy], 1
+        xor ebp, ebp
 .find_port:
-        mov eax, ebp
-        and eax, 0xFF
-        call usb_port_status
-        test eax, UHCI_PORT_CCS         ; bit 0 means the same on UHCI and EHCI
-        jnz .reset_port
-        inc ebp
         cmp ebp, [usb_ports]
-        jb .find_port
-        jmp .no_device
-.reset_port:
-        mov [usb_dev_port], ebp         ; the scan has to watch this one
+        jae .done
+        mov eax, ebp
+        call usb_port_status
+        test eax, UHCI_PORT_CCS
+        jz .next_port
+        mov [usb_dev_port], ebp
         mov eax, ebp
         call usb_port_reset
-        jc .no_reset
+        jc .next_port
+        lea eax, [ebp + 1]             ; distinct root device address
+        call usb_enumerate_device
+        jc .next_port
+        cmp dword [usb_dev_class], 9   ; USB hub
+        jne .try_class
+        cmp dword [usb_hc], 0          ; full-speed UHCI hubs only for now
+        jne .next_port
+        call usb_hub_find_keyboard
+        jmp .check_class
+.try_class:
+        call usb_msc_start
+        call usb_hid_start
+.check_class:
+        cmp dword [usb_hid_ep], 0
+        jne .selected
+        cmp dword [usb_msc_ready], 0
+        jne .selected
+.next_port:
+        inc ebp
+        jmp .find_port
+.selected:
+        mov dword [usb_dev_present], 1
+.done:
+        mov dword [usb_enum_busy], 0
+        popad
+        ret
 
+; Enumerate the just-reset device at address zero, using AL as its new address.
+usb_enumerate_device:
+        pushad
+        mov [.address], al
         ; Eight bytes first: bMaxPacketSize0 is byte 7.
         xor eax, eax
         mov dl, USB_DESC_DEVICE
@@ -2057,12 +2085,13 @@ usb_enumerate:
         jz .no_device
         mov [usb_dev_maxpkt], eax
 
-        mov al, USB_DEV_ADDRESS
+        mov al, [.address]
         call usb_set_address
+        jc .no_device
         mov ecx, 2                      ; the device needs a moment to move
         call smp_delay_ms
 
-        mov al, USB_DEV_ADDRESS
+        mov al, [.address]
         mov dl, USB_DESC_DEVICE
         xor dh, dh
         mov ecx, 18
@@ -2077,7 +2106,8 @@ usb_enumerate:
         mov [usb_dev_product], eax
         movzx eax, byte [ebx + 4]       ; bDeviceClass
         mov [usb_dev_class], eax
-        mov dword [usb_dev_addr], USB_DEV_ADDRESS
+        movzx eax, byte [.address]
+        mov [usb_dev_addr], eax
 
         LOGBOOT LOG_INFO, msg_usb_enum
         call usb_log_device
@@ -2085,7 +2115,7 @@ usb_enumerate:
         ; The configuration descriptor says what the device can do, so it is
         ; read next and the device is configured. Nine bytes first: the total
         ; length is bytes 2-3 and the interface count byte 4.
-        mov al, USB_DEV_ADDRESS
+        mov al, [.address]
         mov dl, USB_DESC_CONFIG
         xor dh, dh
         mov ecx, 9
@@ -2094,13 +2124,15 @@ usb_enumerate:
 
         mov ebx, [usb_mem]
         movzx eax, word [ebx + USB_DESC_BUF + 2]   ; wTotalLength
-        test eax, eax
-        jz .no_config
+        cmp eax, 9
+        jb .no_config
+        cmp eax, USB_HID_BUF - USB_DESC_BUF
+        ja .no_config
         mov [usb_cfg_len], eax
         movzx eax, byte [ebx + USB_DESC_BUF + 4]   ; bNumInterfaces
         mov [usb_cfg_interfaces], eax
 
-        mov al, USB_DEV_ADDRESS
+        mov al, [.address]
         mov dl, USB_DESC_CONFIG
         xor dh, dh
         mov ecx, [usb_cfg_len]
@@ -2114,19 +2146,9 @@ usb_enumerate:
         LOGBOOT LOG_INFO, msg_usb_configured
         call usb_log_config
 
-        ; From here the device is answering on its address, so a scan has
-        ; something to watch. Class-driver success is a separate question: a
-        ; mass-storage device that fails its probe is still a device on a port.
-        mov dword [usb_dev_present], 1
-
-        ; The class drivers run in this order on purpose: the mass-storage
-        ; probe moves bulk data, and the HID driver leaves an interrupt
-        ; descriptor hung on the one queue head, which a bulk transfer would
-        ; overwrite. A device that is both has one of them until the queue
-        ; head learns to hold two chains.
-        call usb_msc_start
-        call usb_hid_start
-        jmp .out
+        popad
+        clc
+        ret
 .no_configure:
         LOGBOOT LOG_WARN, msg_usb_no_configure
         jmp .out
@@ -2140,7 +2162,109 @@ usb_enumerate:
         LOGBOOT LOG_WARN, msg_usb_no_enum
 .out:
         popad
+        stc
         ret
+.address: db 0
+
+; A bounded, single-level full-speed hub probe. Keep the existing one-active-
+; device driver model, but find a boot keyboard behind the QEMU input hub.
+usb_hub_find_keyboard:
+        pushad
+        mov eax, [usb_dev_addr]
+        mov [usb_hub_addr], eax
+        ; GET_DESCRIPTOR(HUB), class/device, at least 7 bytes.
+        mov ax, 0xA006
+        mov bx, 0x2900
+        xor ecx, ecx
+        mov edx, 9
+        call usb_hub_request
+        jc .done
+        mov esi, [usb_mem]
+        movzx eax, byte [esi + USB_DESC_BUF + 2]
+        cmp eax, 8
+        ja .done
+        mov [usb_hub_ports], eax
+        mov ebp, 1
+.port:
+        cmp ebp, [usb_hub_ports]
+        ja .done
+        ; SET_FEATURE(PORT_POWER), then wait for power to settle.
+        mov ax, 0x2303
+        mov bx, 8
+        mov ecx, ebp
+        xor edx, edx
+        call usb_hub_request
+        jc .next
+        mov ecx, 100
+        call smp_delay_ms
+        call .status
+        jc .next
+        test eax, 1
+        jz .next
+        test eax, 0x200                ; low-speed child not supported here
+        jnz .next
+        ; SET_FEATURE(PORT_RESET) addresses one downstream device at zero.
+        mov ax, 0x2303
+        mov bx, 4
+        mov ecx, ebp
+        xor edx, edx
+        call usb_hub_request
+        jc .next
+        mov ecx, 50
+        call smp_delay_ms
+        call .status
+        jc .next
+        and eax, 3
+        cmp eax, 3
+        jne .next
+        lea eax, [ebp + 16]            ; unique downstream address
+        call usb_enumerate_device
+        jc .next
+        call usb_hid_start
+        cmp dword [usb_hid_ep], 0
+        jne .done
+.next:
+        inc ebp
+        jmp .port
+.done:
+        popad
+        ret
+.status:
+        mov ax, 0xA300                 ; GET_STATUS, class/other
+        xor ebx, ebx
+        mov ecx, ebp
+        mov edx, 4
+        call usb_hub_request
+        jc .status_out
+        mov esi, [usb_mem]
+        mov eax, [esi + USB_DESC_BUF]
+        clc
+.status_out:
+        ret
+
+; AX = request type in AH, request in AL; BX=value; CX=index; EDX=length.
+usb_hub_request:
+        pushad
+        mov edi, [usb_mem]
+        add edi, USB_SETUP_BUF
+        mov [edi + 0], ah
+        mov [edi + 1], al
+        mov [edi + 2], bx
+        mov [edi + 4], cx
+        mov [edi + 6], dx
+        mov eax, [usb_hub_addr]
+        mov [usb_xfer_addr], eax
+        mov [usb_xfer_setup], edi
+        mov eax, [usb_mem]
+        add eax, USB_DESC_BUF
+        mov [usb_xfer_buf], eax
+        mov [usb_xfer_len], edx
+        call usb_control
+        popad
+        ret
+usb_hub_addr: dd 0
+usb_hub_ports: dd 0
+usb_enum_busy: dd 0
 
 ;---------------------------------------
 ; usb_scan - look at the root ports, and follow a device in or out

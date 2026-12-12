@@ -4,7 +4,7 @@
 
 A hobby operating system for 32-bit x86 PCs, written in assembly and C. It has its own kernel, filesystem, shell, graphical desktop, programming tools and user applications.
 
-Developed primarily under QEMU. Physical hardware remains experimental.
+Developed primarily under QEMU and tested with UTM. Live CD and legacy BIOS Live USB are available. The first interactive physical PC boot is an experimental preview; physical installation is not qualified.
 
 Release history: v1.0 → v15.2.0.
 

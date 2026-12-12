@@ -847,7 +847,20 @@ kernel_entry:
         LOGBOOT LOG_INFO, log_core_devices
         mov byte [bootlog_serial_min], LOG_INFO   ; from here, say it as it happens
 
+        ; Capture the header at entry to the allocator and immediately after.
+        cmp dword [BOOTINFO_LIVE], 1
+        jne .dx_pmm
+        mov eax, [BOOTINFO_ARC_BASE]
+        mov eax, [eax]
+        mov [live_dx_before], eax
+.dx_pmm:
         call pmm_init
+        cmp dword [BOOTINFO_LIVE], 1
+        jne .dx_pmm_done
+        mov eax, [BOOTINFO_ARC_BASE]
+        mov eax, [eax]
+        mov [live_dx_after], eax
+.dx_pmm_done:
         call fi_init
         call kmem_init
         LOGBOOT LOG_INFO, log_pmm
