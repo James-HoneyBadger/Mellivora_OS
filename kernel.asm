@@ -935,6 +935,19 @@ kernel_entry:
         cmp dword [live_mode], 0
         je .not_live_fs
         call live_boot_init
+        jnc .live_root_ok
+        ; Never expose an installer or shell backed by an incomplete root.
+        mov esi, msg_live_fail
+        call vga_print
+        mov esi, msg_live_stop
+        call vga_print
+        mov esi, msg_live_stop
+        call serial_print
+        cli
+.live_root_halt:
+        hlt
+        jmp .live_root_halt
+.live_root_ok:
         LOGBOOT LOG_INFO, log_live
         jmp .fs_ready
 .not_live_fs:

@@ -391,15 +391,25 @@ shell_main:
 .redraw_tail_back_loop:
         cmp edx, 0
         je .redraw_tail_done
-        mov al, 0x08
-        call vga_putchar
+        call vga_cursor_left_preserve
         dec edx
         jmp .redraw_tail_back_loop
 .redraw_tail_done:
         ret
 
 .redraw_tail_clear:
-        call .redraw_tail
+        ; Redraw the suffix, erase its former last cell, then restore cursor.
+        mov edx, [line_len]
+        sub edx, ecx
+        mov esi, edi
+.redraw_clear_chars:
+        test edx, edx
+        jz .redraw_clear_blank
+        lodsb
+        call vga_putchar
+        dec edx
+        jmp .redraw_clear_chars
+.redraw_clear_blank:
         mov al, ' '
         call vga_putchar
         mov edx, [line_len]
@@ -408,8 +418,7 @@ shell_main:
 .redraw_tail_clear_loop:
         cmp edx, 0
         je .redraw_tail_clear_done
-        mov al, 0x08
-        call vga_putchar
+        call vga_cursor_left_preserve
         dec edx
         jmp .redraw_tail_clear_loop
 .redraw_tail_clear_done:
@@ -424,8 +433,7 @@ shell_main:
         cmp ecx, 0
         je .read_loop
         push ecx
-        mov al, 0x08
-        call vga_putchar
+        call vga_cursor_left_preserve
         pop ecx
         dec edi
         dec ecx
@@ -451,8 +459,7 @@ shell_main:
         jz .read_loop
         dec edi
         dec ecx
-        mov al, 0x08
-        call vga_putchar
+        call vga_cursor_left_preserve
         jmp .read_loop
 
 .cursor_right:
@@ -613,10 +620,8 @@ shell_main:
         jz .read_loop
         dec edi
         dec ecx
-        dec dword [line_len]
-        mov al, 0x08
-        call vga_putchar
-        jmp .read_loop
+        call vga_cursor_left_preserve
+        jmp .delete_forward
 
 .hist_up:
         cmp dword [hist_browse], 0
@@ -719,7 +724,9 @@ shell_main:
         ret
 
 .execute:
-        mov byte [edi], 0      ; Null-terminate input
+        mov ecx, [line_len]
+        lea edi, [line_buffer + ecx]
+        mov byte [edi], 0 ; Execute the full line, not just the prefix.
         mov al, 0x0A
         call vga_putchar
 

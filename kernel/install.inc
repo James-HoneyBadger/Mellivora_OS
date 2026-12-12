@@ -1093,7 +1093,7 @@ wizard_finish_help: db 10,"  Mellivora OS is installed and verified.",10,10
         db "  Virtual machine: eject or disconnect the ISO in your VM manager.",10
         db "  Physical PC: remove the installation CD or USB if used.",10,10
         db "  Restart only after removing the installation media.",10
-        db "  If the installer menu returns, choose Boot from Hard Disk.",10,10,0
+        db "  If the CD menu returns, select 4: Boot from Hard Disk.",10,10,0
 wizard_shutdown: db "  [ Shut Down ]  ",0
 wizard_restart: db "  [ Restart ]  ",10,0
 wizard_finish_nav: db 10,"  Left/Right: select    Enter: accept",10,0

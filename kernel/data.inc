@@ -473,6 +473,7 @@ msg_ata_none_ser:  db "ATA_NONE", 0x0A, 0
 msg_live_root_ser: db "LIVE_ROOT sectors=", 0
 msg_live_small:    db "LIVE: RAM root too small to format", 0x0A, 0
 msg_live_fail:     db "LIVE: root setup failed", 0x0A, 0
+msg_live_stop:     db "LIVE: boot stopped. Restart and verify installation media.", 0x0A, 0
 msg_live_crc:      db "LIVE: archive checksum failed", 0x0A, 0
 msg_live_bad:      db "LIVE: archive is corrupt or truncated", 0x0A, 0
 msg_live_ok:       db "LIVE: root populated from archive", 0x0A, 0

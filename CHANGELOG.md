@@ -2,6 +2,13 @@
 
 ## v15.2.0 - HBFS durability, live disc and installer consolidation
 
+- Shell: cursor movement no longer erases displayed characters; mid-line
+  Backspace and execution of a complete edited command are corrected.
+- Live boot stops with a recovery message if RAM root setup fails, rather
+  than continuing with an incomplete filesystem.
+- Installer completion text explicitly identifies the hard-disk boot option.
+- Burrows remains experimental. See the known issues for USB and live boot limits.
+
 - HBFS: every caller of the journal commit now reports a commit that could not
   be made durable. A file, directory or metadata change that was rolled back no
   longer returns success, and an allocation that was rolled back can no longer

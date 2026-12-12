@@ -10,13 +10,28 @@ ship if they are documented here.
 
 ## Open
 
-### HIGH — the UTM manual matrix has not been run
+### HIGH — UTM USB keyboard path fails interactive QA
 
-The live disc and the native installer pass every automated equivalent in QEMU,
-including the i8042-less USB-keyboard path, but no human has run the matrix on
-a real UTM machine. [live-install-utm-acceptance.md](live-install-utm-acceptance.md)
-and [release-15.2.0/UTM-QUALIFICATION.md](release-15.2.0/UTM-QUALIFICATION.md)
-are the checklists; every row is NOT TESTED.
+The boot menu accepts input but the guest shell does not. The standalone
+PS/2 QEMU control works. UTM exposes multiple USB input devices; the kernel
+currently enumerates only the first connected root port. The single-device
+EHCI test does not qualify UTM. Use QEMU with PS/2 input for evaluation.
+
+### HIGH — intermittent live root setup failure
+
+One warm optical reboot reported an invalid or truncated archive. The kernel
+now stops before exposing an incomplete root; the underlying cause is not yet
+resolved. Repeated optical boots and a fault-injection test are required.
+
+### MEDIUM — optical boot order after installation
+
+Installation and disk-only boot succeeded in interactive QEMU testing. Eject
+the ISO before restarting, or select option 4 on the optical boot menu.
+
+### LOW — keyboard repeat and experimental desktop
+
+Keyboard repeat is functional but slow in the PS/2 control. Burrows is
+experimental and is not a release acceptance gate.
 
 ### HIGH — GitHub CI has not run on the candidate commit
 

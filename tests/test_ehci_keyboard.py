@@ -85,22 +85,25 @@ def main() -> int:
             print("EHCI keyboard gate: the USB keyboard never enumerated")
             return 1
 
-        # Wait for the prompt, then type `version` through the USB keyboard.
+        # Use a unique output marker, not merely command echo or a prompt.
         deadline = time.time() + 20
         while time.time() < deadline and "Lair:" not in mon.screen():
             time.sleep(0.3)
-        for ch in "version":
-            mon.send_key(ch, 0.12)
-            time.sleep(0.08)
-        mon.send_key("ret", 0.3)
-        time.sleep(2.5)
-
-        screen = mon.screen()
-        # `version` prints a Mellivora banner line; its exact text varies, so
-        # assert on the command being echoed and the prompt returning rather
-        # than a specific version string.
-        if "version" not in screen or "Lair:" not in screen:
-            print("EHCI keyboard gate: the typed command did not run")
+        for ch in "echo kbdgate":
+            mon.send_key("spc" if ch == " " else ch, 0.12)
+        mon.send_key("left")
+        mon.send_key("left")
+        if "echo kbdgate" not in mon.screen():
+            print("EHCI keyboard gate: cursor movement erased text")
+            return 1
+        mon.send_key("ret")
+        deadline = time.time() + 15
+        while time.time() < deadline:
+            screen = mon.screen()
+            if any(line.strip() == "kbdgate" for line in screen.splitlines()):
+                break
+        else:
+            print("EHCI keyboard gate: full edited command did not execute")
             print(screen)
             return 1
 
