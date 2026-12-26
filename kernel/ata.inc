@@ -716,7 +716,7 @@ ata_wait_drq:
         ret
 
 ;-----------------------------------------------------------------------
-; ata_wait_complete - wait for a write data phase or flush to finish
+; ata_wait_complete - wait for a read/write data phase or flush to finish
 ;   In : EBX = DATA task-file base, EDX = control-register base
 ;   Out: CF=1 on timeout or device error, CF=0 when the command completed
 ;
@@ -808,6 +808,11 @@ ata_read_sectors_raw:
         add dx, ATA_OFF_DRIVE
         mov al, [edi + ATA_DEV_LBA]
         out dx, al
+        mov edx, [edi + ATA_DEV_CTL]
+        in al, dx
+        in al, dx
+        in al, dx
+        in al, dx
         call ata_wait_ready_dev
         jc .error_setup
 
@@ -871,17 +876,31 @@ ata_read_sectors_raw:
         pop ecx
         loop .read_loop
 
+        ; A final transfer is not a completed ATA command until both BSY
+        ; and DRQ clear. Do not let the next metadata write race the previous
+        ; read's terminal phase or accept a late device error.
+        mov esi, [.arl_dev]
+        mov ebx, [esi + ATA_DEV_PORT]
+        mov edx, [esi + ATA_DEV_CTL]
+        call ata_wait_complete
+        jc .error_complete
         popad
         clc
         ret
 
 .error:
         pop ecx
-        popad
-        stc
-        ret
-
+        mov esi, .diag_data
+        jmp .error_log
+.error_complete:
+        mov esi, .diag_complete
+        jmp .error_log
 .error_setup:
+        mov esi, .diag_setup
+.error_log:
+        mov edx, [.arl_lba]
+        mov ecx, [.arl_cnt]
+        call ata_trace_phase_failure
         popad
         stc
         ret
@@ -895,6 +914,9 @@ ata_read_sectors_raw:
 .arl_lba: dd 0
 .arl_cnt: dd 0
 .arl_dst: dd 0
+.diag_setup:    db "ATA_READ_FAIL phase=setup", 0
+.diag_data:     db "ATA_READ_FAIL phase=data", 0
+.diag_complete: db "ATA_READ_FAIL phase=complete", 0
 
 ;-----------------------------------------------------------------------
 ; ata_write_sectors_raw - write to the selected device, no retry
@@ -941,6 +963,11 @@ ata_write_sectors_raw:
         add dx, ATA_OFF_DRIVE
         mov al, [edi + ATA_DEV_LBA]
         out dx, al
+        mov edx, [edi + ATA_DEV_CTL]
+        in al, dx
+        in al, dx
+        in al, dx
+        in al, dx
         call ata_wait_ready_dev
         jc .werror_setup
 
@@ -1019,7 +1046,7 @@ ata_write_sectors_raw:
         mov ebx, [edi + ATA_DEV_PORT]
         mov edx, [edi + ATA_DEV_CTL]
         call ata_wait_complete
-        jc .werror_complete
+        jc .werror_flush
 
         popad
         clc
@@ -1027,12 +1054,20 @@ ata_write_sectors_raw:
 
 .werror:
         pop ecx
+        mov esi, .diag_data
+        jmp .werror_log
 .werror_complete:
-        popad
-        stc
-        ret
-
+        mov esi, .diag_complete
+        jmp .werror_log
+.werror_flush:
+        mov esi, .diag_flush
+        jmp .werror_log
 .werror_setup:
+        mov esi, .diag_setup
+.werror_log:
+        mov edx, [.awl_lba]
+        mov ecx, [.awl_cnt]
+        call ata_trace_phase_failure
         popad
         stc
         ret
@@ -1046,8 +1081,38 @@ ata_write_sectors_raw:
 .awl_lba: dd 0
 .awl_cnt: dd 0
 .awl_src: dd 0
+.diag_setup:    db "ATA_WRITE_FAIL phase=setup", 0
+.diag_data:     db "ATA_WRITE_FAIL phase=data", 0
+.diag_complete: db "ATA_WRITE_FAIL phase=complete", 0
+.diag_flush:    db "ATA_WRITE_FAIL phase=flush", 0
 
 ;-----------------------------------------------------------------------
+; Trace the saved status before the retry resets the device.
+; ESI = phase string, AL = final status, EDX = LBA, ECX = count.
+; No additional ATA I/O, and no change to the number or success of retries.
+ata_trace_phase_failure:
+        pushad
+        call serial_print
+        mov esi, .lba
+        call serial_print
+        mov eax, [esp + 20]
+        call serial_print_dec
+        mov esi, .count
+        call serial_print
+        mov eax, [esp + 24]
+        call serial_print_dec
+        mov esi, .status
+        call serial_print
+        movzx eax, byte [esp + 28]
+        call serial_print_dec
+        mov al, 10
+        call serial_putchar
+        popad
+        ret
+.lba:    db " lba=", 0
+.count:  db " count=", 0
+.status: db " status=", 0
+
 ; ATA retry wrappers - up to 3 attempts with a soft reset between them.
 ; Same ABI as the raw functions; bounds-checked against the selected
 ; device's capacity, so a caller that addresses past the disk fails fast
