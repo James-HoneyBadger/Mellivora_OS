@@ -2,7 +2,9 @@
 
 Experimental native 32-bit x86 bring-up for AppleTV1,1 (A1218, 2007).
 Baseline: Mellivora/OS 16.0.1 source at `cdd6d5a89f09568b7b56615394e4c057dda99279`.
-No tested Apple TV boot image yet. Nothing in this directory changes the normal
+A static i386 EFI/Mach-O entry probe now builds and passes host tests; it has
+not been booted on the real Apple TV. See [boot probe](boot/README.md).
+Nothing in this directory changes the normal
 BIOS build, installer, release or machine profiles.
 
 ## Hardware and feasibility
@@ -32,10 +34,10 @@ probe and verify this with a disk-image sentinel in emulation.
    This reads regular files only, checks the existing size windows, MVAR
    CRC-32C and the matching embedded kernel, and prints SHA-256 hashes.
    It is not an EFI packager or a boot qualification.
-2. Study the community Apple TV Mach-O kernel-loader handoff and its license.
-   Implement a separate minimal, write-free IA-32 entry probe. Obtain boot
-   parameters, firmware memory map and framebuffer details from that
-   handoff; show a visible HDMI marker before trying the full kernel.
+2. The separate, write-free [IA-32 entry probe](boot/README.md) now builds
+   a static Mach-O kernel and decodes boot parameters. Test its HDMI marker
+   on the actual Apple TV; verify the EFI memory-map metadata and framebuffer
+   geometry before trying the full kernel.
    Do not assume BIOS interrupts, VGA text mode, a COM1 port or a generic
    removable-media EFI executable will work.
 3. Implement an adapter from the observed firmware handoff to the existing
@@ -45,9 +47,10 @@ probe and verify this with a disk-image sentinel in emulation.
    supply the flat GDT/selectors (CS=0x08, DS/SS=0x10) and appropriate CPU
    state, then enter the kernel at 0x00100000. Do not jump into a
    real-mode BIOS loader from EFI.
-4. Supply a framebuffer text-console backend using the actual pixel format,
-   dimensions, pitch and mapped physical address; validate bounds. Audit
-   direct VGA and VBE/BIOS dependencies, including early error paths.
+4. The initial probe includes a pitch-aware 32-bit framebuffer text console
+   tested with 480p and 720p memory buffers. Confirm its actual pixel format
+   and GPU aperture on hardware. Then integrate the renderer into the kernel
+   and audit direct VGA and VBE/BIOS dependencies, including error paths.
 5. Start a RAM-only HBFS root using the existing live archive. Adapt platform
    initialization so absent PS/2, serial, unsupported PCI devices and timers
    cannot hang. Qualify USB HID input on the actual controllers; the current
