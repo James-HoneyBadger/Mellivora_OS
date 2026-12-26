@@ -99,3 +99,37 @@ not yet consume the archive or initialize the filesystem.
   implemented by this stage.
 
 No Apple firmware, images, or third-party binaries are bundled.
+
+## Acer qualification — 2026-12-26
+
+Source commit: `72c0946c816237d74848aeaf5f2bbb76f7308390`. A fresh isolated branch checkout was
+built at low priority with the stock Mellivora GNU/NASM toolchain and the
+explicit guard define. No existing qualification worktree, internal Apple
+TV drive or release image was modified.
+
+| Artifact | Bytes | SHA-256 |
+|---|---:|---|
+| Guarded full `kernel.bin` | 3,030,512 | `7e59b160882d7b88ecc7ce81f21a65443bff8b66cdbc94b60f01e374a9247781` |
+| `live.arc` (311 files, 5 directories) | 11,162,744 | `31b82f3b1a2d88939f5bc839bf77e5eaf03a2963a91b78e55fff53bfb70f12fa` |
+| `mach_kernel.handoff` | 14,233,600 | `e1071edb84d5e8549ebc3e5355585478da1d9ed48f79a649769779434c7ac6ec` |
+
+Results:
+
+- `make KERNEL_DEFINES=-DATV1_HANDOFF_PROBE=1 kernel.bin live.arc`: PASS.
+- `make -C Experiment/AppleTV1/boot clean check check-handoff`: PASS.
+- `make -C Experiment/AppleTV1/boot handoff KERNEL=... ARCHIVE=...`: PASS.
+- First ran the exact 507-byte NASM guard alone using a test archive: QEMU
+  guard acknowledgement, framebuffer marker and archive magic passed.
+- Repeated the diskless QEMU smoke with the **full** guarded kernel, real
+  matching 311-file live archive, and 14,233,600-byte Mach-O. The complete
+  trampoline reached the native kernel entry, `V1OK` was present at
+  0x007F0044, the green stripe was verified through guest physical memory,
+  the live flag and archive magic matched, and the process exited zero.
+- Local planner ASan/UBSan run passed (leak detection disabled in the
+  executor; no LeakSanitizer qualification claimed).
+
+The QEMU run used a synthetic firmware handoff and RAM-backed framebuffer,
+not Apple firmware or a physical HDMI capture. Normal BIOS release CI was
+not run, and neither HB Lair nor HBFS was initialized. The device test gate
+remains the HDMI-only probe and firmware map inspection before any guarded
+Mach-O boot on A1218.
