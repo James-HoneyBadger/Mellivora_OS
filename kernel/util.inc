@@ -836,6 +836,11 @@ rtc_read_time:
 ;   Bits 4-0:   Second/2 (0-29)
 ;---------------------------------------
 rtc_get_timestamp:
+%ifdef ATV1_CONTROLLED_INIT
+        ; Temporary RAM filesystem: no access to unqualified CMOS ports.
+        mov eax, 0x00210000             ; 2000-01-01 00:00:00, not real time
+        ret
+%endif
         push ecx
         call rtc_read_time
         xor eax, eax
@@ -2296,7 +2301,11 @@ cmd_cd_internal:
         cmp al, 0
         jne .cd_vfs_cur_nm
         pop esi
+%ifdef ATV1_CONTROLLED_INIT
+        nop                     ; polling-only startup, IF stays clear
+%else
         sti
+%endif
         clc
         ret                     ; success — no ata_read_sectors for virtual dir
 
@@ -2347,7 +2356,11 @@ cmd_cd_internal:
         cmp al, 0
         jne .cd_ent_name
         pop esi
+%ifdef ATV1_CONTROLLED_INIT
+        nop                     ; polling-only startup, IF stays clear
+%else
         sti
+%endif
 
         ; Load the new directory through the one door that owns hbfs_dir_buf.
         ; It verifies the run, refreshes the write shadow and, above all, moves
@@ -2395,7 +2408,11 @@ cmd_cd_internal:
         cmp al, 0
         jne .cd_pop_name
         pop esi
+%ifdef ATV1_CONTROLLED_INIT
+        nop                     ; polling-only startup, IF stays clear
+%else
         sti                     ; dir state consistent
+%endif
 
 .cd_pop_done:
         ret

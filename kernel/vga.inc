@@ -108,6 +108,9 @@ vga_clear:
 
 ; Print single character in AL
 vga_putchar:
+%ifdef ATV1_CONTROLLED_INIT
+        jmp atv1_putchar
+%endif
         pushad
         pushf                           ; Save caller's interrupt flag state
 

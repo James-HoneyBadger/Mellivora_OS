@@ -1,0 +1,205 @@
+; SPDX-License-Identifier: GPL-3.0-only
+; Native restricted HB Lair console: real HBFS/PMM routines, no PC scheduler,
+; installer, executable launcher, network, or physical storage commands.
+atv1_shell:
+        mov dword [ATV_PHASE], 5
+.prompt:
+        mov esi, atv1_prompt
+        call vga_print
+        mov edi, path_search_buf
+        call build_cwd_path
+        mov esi, path_search_buf
+        call vga_print
+        mov esi, atv1_prompt_tail
+        call vga_print
+        mov dword [atv1_line_len], 0
+        mov byte [atv1_line], 0
+.poll:
+        call atv1_usb_poll
+        test eax, eax
+        jz .idle
+        cmp eax, 13
+        je .submit
+        cmp eax, 8
+        je .delete
+        cmp eax, 27
+        je .clear_line
+        cmp eax, 0x100
+        jae .remote
+        cmp eax, 32
+        jb .poll
+        cmp eax, 126
+        ja .poll
+        mov ecx, [atv1_line_len]
+        cmp ecx, 79
+        jae .poll
+        mov [atv1_line+ecx], al
+        inc ecx
+        mov [atv1_line_len], ecx
+        mov byte [atv1_line+ecx], 0
+        call vga_putchar
+        jmp .poll
+.delete:
+        mov ecx, [atv1_line_len]
+        test ecx, ecx
+        jz .poll
+        dec ecx
+        mov [atv1_line_len], ecx
+        mov byte [atv1_line+ecx], 0
+        mov al, 8
+        call vga_putchar
+        jmp .poll
+.clear_line:
+        cmp dword [atv1_line_len], 0
+        je .poll
+        dec dword [atv1_line_len]
+        mov al, 8
+        call vga_putchar
+        mov ecx, [atv1_line_len]
+        mov byte [atv1_line+ecx], 0
+        jmp .clear_line
+.remote:
+        ; Up/down cycle safe command presets; Play submits the shown command.
+        cmp eax, 0x100
+        je .previous
+        cmp eax, 0x101
+        je .next
+        cmp eax, 0x106
+        je .submit
+        jmp .poll
+.previous:
+        add dword [atv1_preset], 3
+        jmp .choose
+.next:
+        inc dword [atv1_preset]
+.choose:
+        and dword [atv1_preset], 3
+        mov al, 10
+        call vga_putchar
+        mov eax, [atv1_preset]
+        mov esi, [atv1_presets+eax*4]
+        mov edi, atv1_line
+        call str_copy
+        xor ecx, ecx
+.count:
+        cmp byte [atv1_line+ecx], 0
+        je .chosen
+        inc ecx
+        jmp .count
+.chosen:
+        mov [atv1_line_len], ecx
+        mov esi, atv1_line
+        call vga_print
+        jmp .poll
+.submit:
+        mov al, 10
+        call vga_putchar
+        cmp dword [atv1_line_len], 0
+        je .prompt
+        mov esi, atv1_line
+        ; Tokenize just the verb, lowercase it; preserve argument case.
+        mov edi, esi
+.verb:
+        mov al, [edi]
+        test al, al
+        jz .arg
+        cmp al, ' '
+        je .split
+        cmp al, 'A'
+        jb .advance_verb
+        cmp al, 'Z'
+        ja .advance_verb
+        add byte [edi], 32
+.advance_verb:
+        inc edi
+        jmp .verb
+.split:
+        mov byte [edi], 0
+        inc edi
+.skip:
+        cmp byte [edi], ' '
+        jne .arg
+        inc edi
+        jmp .skip
+.arg:
+        mov [atv1_arg], edi
+        mov ebx, atv1_commands
+.loop:
+        mov edi, [ebx]
+        test edi, edi
+        jz .unknown
+        call str_compare
+        je .dispatch
+        add ebx, 8
+        jmp .loop
+.dispatch:
+        mov esi, [atv1_arg]
+        call dword [ebx+4]
+        inc dword [ATV_CMD_COUNT]
+        jmp .prompt
+.unknown:
+        mov esi, atv1_unknown
+        call vga_print
+        jmp .prompt
+.idle:
+        pause
+        jmp .poll
+
+atv1_help:
+        mov esi, atv1_help_text
+        call vga_print
+        ret
+atv1_mem:
+        call pmm_count_free
+        call vga_print_dec
+        mov esi, atv1_mem_text
+        call vga_print
+        ret
+atv1_ls:
+        ; List current real volume directory without route/flag parsing.
+        mov dword [cmd_flags], 0
+        call cmd_list_dir_body
+        ret
+atv1_cd:
+        call cmd_cd_internal
+        test eax, eax
+        jns .ok
+        mov esi, atv1_cd_error
+        call vga_print
+.ok:
+        ret
+atv1_echo:
+        call vga_print
+        mov al, 10
+        call vga_putchar
+        ret
+atv1_clear:
+        call atv1_screen_reset
+        ret
+atv1_commands:
+        dd atv1_help_name, atv1_help
+        dd atv1_mem_name, atv1_mem
+        dd atv1_ls_name, atv1_ls
+        dd atv1_pwd_name, cmd_pwd
+        dd atv1_cd_name, atv1_cd
+        dd atv1_echo_name, atv1_echo
+        dd atv1_clear_name, atv1_clear
+        dd 0,0
+atv1_presets: dd atv1_help_name, atv1_mem_name, atv1_ls_name, atv1_pwd_name
+atv1_help_name: db "help",0
+atv1_mem_name: db "mem",0
+atv1_ls_name: db "ls",0
+atv1_pwd_name: db "pwd",0
+atv1_cd_name: db "cd",0
+atv1_echo_name: db "echo",0
+atv1_clear_name: db "clear",0
+atv1_prompt: db "Lair:",0
+atv1_prompt_tail: db "> ",0
+atv1_help_text: db "HELP MEM LS PWD CD ECHO CLEAR",10,"RAM ONLY; NO INSTALL OR RUN",10,0
+atv1_unknown: db "COMMAND NOT AVAILABLE - HELP",10,0
+atv1_cd_error: db "DIRECTORY NOT FOUND",10,0
+atv1_mem_text: db " FREE PAGES",10,0
+atv1_line_len: dd 0
+atv1_arg: dd 0
+atv1_preset: dd 0
+atv1_line: times 80 db 0

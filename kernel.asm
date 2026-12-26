@@ -28,6 +28,12 @@
 
 [BITS 32]
 
+%ifdef ATV1_CONTROLLED_INIT
+%ifndef ATV1_HANDOFF_PROBE
+%error ATV1_CONTROLLED_INIT requires ATV1_HANDOFF_PROBE
+%endif
+%endif
+
 ; The shipping image is a flat binary with a fixed load address. The same
 ; source also assembles as ELF32 (make symbols) so GDB has a symbol table:
 ; without ORG the symbols are section-relative, and the debugger adds the
@@ -1228,4 +1234,9 @@ kernel_entry:
 %include "kernel/remote.inc"
 %include "kernel/share.inc"
 %include "kernel/sshd.inc"
+%ifdef ATV1_CONTROLLED_INIT
+%include "Experiment/AppleTV1/boot/controlled/init.inc"
+%include "Experiment/AppleTV1/boot/controlled/ir.inc"
+%include "Experiment/AppleTV1/boot/controlled/uhci.inc"
+%endif
 %include "kernel/data.inc"

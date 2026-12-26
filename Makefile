@@ -352,8 +352,22 @@ $(BOOT_BIN): $(BOOT_SRC)
 # Kernel include files (split for readability)
 KERNEL_INCS = $(wildcard kernel/*.inc)
 ifneq ($(findstring ATV1_HANDOFF_PROBE,$(KERNEL_DEFINES)),)
-KERNEL_INCS += Experiment/AppleTV1/boot/handoff/kernel_guard.inc
+KERNEL_INCS += Experiment/AppleTV1/boot/handoff/kernel_guard.inc $(wildcard Experiment/AppleTV1/boot/controlled/*.inc)
 endif
+ifneq ($(findstring ATV1_CONTROLLED_INIT,$(KERNEL_DEFINES)),)
+ATV_USB_DIR = Experiment/AppleTV1/boot/controlled/usb
+ATV_USB_SOURCES = $(wildcard $(ATV_USB_DIR)/*.cpp $(ATV_USB_DIR)/*.c $(ATV_USB_DIR)/*.h $(ATV_USB_DIR)/*.hpp $(ATV_USB_DIR)/*.S $(ATV_USB_DIR)/*.ld) $(ATV_USB_DIR)/Makefile
+ifeq ($(findstring ATV1_QEMU_INPUT,$(KERNEL_DEFINES)),)
+ATV_USB_BLOB = $(ATV_USB_DIR)/build/usb.bin
+else
+ATV_USB_BLOB = $(ATV_USB_DIR)/build/usb-qemu.bin
+endif
+$(ATV_USB_BLOB): $(ATV_USB_SOURCES)
+	$(MAKE) -C $(ATV_USB_DIR) $(patsubst $(ATV_USB_DIR)/%,%,$@)
+KERNEL_INCS += $(ATV_USB_BLOB)
+endif
+
+
 
 # Assemble 32-bit kernel.
 #

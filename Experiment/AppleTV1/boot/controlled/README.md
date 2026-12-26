@@ -1,0 +1,72 @@
+# Controlled interactive Mellivora/OS — Apple TV 1 experiment
+
+The genuine full kernel enters through the existing MVATV1G1 guard, then
+an opt-in controlled initialization path. It initializes the real
+Mellivora CPU detection, physical memory manager, kernel allocator,
+block/page cache, formats and populates a 32 MiB in-RAM HBFS live root,
+mounts it, and runs a restricted interactive HB Lair console.
+
+Commands: help, mem, ls, pwd, cd, echo, clear. These use real kernel
+PMM and HBFS routines. There is no general executable launch, task
+scheduler, PC BIOS/VGA, SATA/IDE probing, physical file storage,
+network, installer or system-service initialization on this path.
+The USB input transport is derived from the HB_Boot GPL-3.0-only
+input driver at commit de399045cd686d9703aaaf4b486628890895f902.
+No storage API is linked into the USB blob; only the bounded HID/IR
+enumerator runs. DMA data is confined to a fixed disjoint reserved
+range at 0x004D0000..0x00500000. A physical candidate admits only
+recognized Intel ICH7 UHCI companions; PIIX input is gated separately
+by ATV1_QEMU_INPUT. No EHCI routing changes. Up/down select safe
+command presets; Play/Select submits; tested keyboard only.
+
+The controlled raw and retry ATA paths refuse every device except
+the fixed RAM slot and 32 MiB bounds. CMOS-derived timestamps are
+deliberately replaced by a fixed placeholder. No physical hardware
+qualification or drive passthrough is performed.
+
+## Build and test
+
+From a fresh isolated Apple TV branch checkout, build for emulator only:
+
+```sh
+make -j2 KERNEL_DEFINES='-DATV1_HANDOFF_PROBE=1 -DATV1_CONTROLLED_INIT=1 -DATV1_QEMU_INPUT=1' kernel.bin live.arc
+python3 Experiment/AppleTV1/preflight.py kernel.bin live.arc
+python3 Experiment/AppleTV1/boot/controlled/qualify_hb_boot.py /path/to/HB_Boot mellivora kernel.bin live.arc
+```
+
+Use a fresh build when switching kernel defines (the heavyweight root
+Makefile does not track changed definitions across all outputs).
+The qualification helper expects HB_Boot built at de39904 or compatible,
+attaches only a generated read-only catalog USB image, and verifies
+the real kernel's phase, live root, commands, HDMI pixels, and unchanged
+fixture. It does not reproduce Apple firmware or the NVIDIA GPU.
+Do not deploy the QEMU-input kernel on real hardware. A separately
+built controlled candidate without ATV1_QEMU_INPUT remains unqualified.
+
+## Qualification — 2026-12-26
+
+Acer QEMU, HB_Boot `de39904`, synthetic firmware framebuffer, generated
+read-only USB catalog and virtual USB keyboard only (no NIC, no physical
+disk passthrough). The kernel first formatted the RAM device but hit an
+IRQ after the shared `cd` routine enabled interrupts. The Apple TV-only
+conditional now keeps IF clear when changing directories; ordinary builds
+retain their original instructions.
+
+The rebuilt kernel and matching MVAR passed preflight (316 entries: 311
+files and 5 directories), tagged handoff, actual RAM allocator initialization,
+HBFS v4 formatting, population and mount, then the real interactive `Lair:/>`
+prompt. Keyboard tests passed `help`, `mem` (32,326 free pages), `ls` (53
+root entries, including `boot`), `cd /boot`, `pwd`, `echo honey badger`, and
+refusal of `install`. Actual HDMI framebuffer pixels were verified and
+the entire read-only USB fixture was unchanged. Test exit status 0.
+
+Tested QEMU kernel: 3,096,048 bytes, SHA-256
+`318fc170011df51b89606539519039febc5c71cd19e39bed26bc03fc8dc8b0b7`.
+Matching live archive: 11,228,280 bytes, SHA-256
+`f86da668596462694d654f95a241abc0f5bb64c224824f22d122a386b27a6cbc`.
+
+This establishes the interactive runtime in emulation, not physical Apple
+TV qualification. The restricted command set is intentionally not the full
+Mellivora scheduler/runtime. Actual USB/IR and firmware framebuffer behavior,
+including rejection of undersized framebuffers, must be validated before
+physical deployment. No disk or rescue-media changes were made.

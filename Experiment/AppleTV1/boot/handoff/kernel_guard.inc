@@ -125,6 +125,9 @@ atv1_guard_row:
         add edi, ebx
         dec ebp
         jnz atv1_guard_row
+%ifdef ATV1_CONTROLLED_INIT
+        jmp atv1_controlled_entry
+%endif
 atv1_guard_stop:
         cli
         hlt

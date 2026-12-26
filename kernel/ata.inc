@@ -56,6 +56,9 @@ ATA_RAM_SLOT    equ 4              ; live optical boot: the RAM-backed root
 ; ata_init - enumerate the four IDE slots, then pick the boot device
 ;-----------------------------------------------------------------------
 ata_init:
+%ifdef ATV1_CONTROLLED_INIT
+        jmp ata_setup_live_device       ; never IDENTIFY physical drives
+%endif
         pushad
         mov dword [ata_dev_count], 0
         mov dword [ata_cur_dev], -1
@@ -759,6 +762,27 @@ ata_wait_complete:
 ;-----------------------------------------------------------------------
 ata_read_sectors_raw:
         pushad
+%ifdef ATV1_CONTROLLED_INIT
+        cmp dword [ata_cur_dev], ATA_RAM_SLOT
+        jne .error_none
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_TYPE], ATA_T_RAM
+        jne .error_none
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], 0x01400000
+        jne .error_none
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_LO], 65536
+        jne .error_none
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_HI], 0
+        jne .error_none
+        ; Also guard raw callers: LBA + count must stay within 32 MiB.
+        mov eax, [esp + 28]
+        mov ecx, [esp + 24]
+        test ecx, ecx
+        jz .error_none
+        add eax, ecx
+        jc .error_none
+        cmp eax, 65536
+        ja .error_none
+%endif
         mov eax, [ata_cur_dev]
         cmp eax, -1
         je .error_none
@@ -891,6 +915,27 @@ ata_read_sectors_raw:
 ;-----------------------------------------------------------------------
 ata_write_sectors_raw:
         pushad
+%ifdef ATV1_CONTROLLED_INIT
+        cmp dword [ata_cur_dev], ATA_RAM_SLOT
+        jne .werror_none
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_TYPE], ATA_T_RAM
+        jne .werror_none
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], 0x01400000
+        jne .werror_none
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_LO], 65536
+        jne .werror_none
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_HI], 0
+        jne .werror_none
+        ; Also guard raw callers: LBA + count must stay within 32 MiB.
+        mov eax, [esp + 28]
+        mov ecx, [esp + 24]
+        test ecx, ecx
+        jz .werror_none
+        add eax, ecx
+        jc .werror_none
+        cmp eax, 65536
+        ja .werror_none
+%endif
         mov eax, [ata_cur_dev]
         cmp eax, -1
         je .werror_none
@@ -1045,6 +1090,18 @@ ata_write_sectors_raw:
 ; ata_read_sectors: EAX=LBA, ECX=count, EDI=dest, CF on error
 ata_read_sectors:
         pushad
+%ifdef ATV1_CONTROLLED_INIT
+        cmp dword [ata_cur_dev], ATA_RAM_SLOT
+        jne .ars_oob
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_TYPE], ATA_T_RAM
+        jne .ars_oob
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], 0x01400000
+        jne .ars_oob
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_LO], 65536
+        jne .ars_oob
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_HI], 0
+        jne .ars_oob
+%endif
         mov eax, [ata_cur_dev]
         cmp eax, -1
         je .ars_oob
@@ -1092,6 +1149,9 @@ ata_read_sectors:
         mov edi, [.ars_dst]
         call ata_read_sectors_raw
         jnc .ars_ok
+%ifdef ATV1_CONTROLLED_INIT
+        jmp .ars_oob                    ; never send reset to a physical port
+%endif
         ; Soft reset the selected device and try again.
         mov edi, [.ars_dev]
         mov dx, [edi + ATA_DEV_CTL]
@@ -1131,6 +1191,18 @@ ata_write_sectors:
         call fi_io_gate
         jc .aws_injected
         pushad
+%ifdef ATV1_CONTROLLED_INIT
+        cmp dword [ata_cur_dev], ATA_RAM_SLOT
+        jne .aws_oob
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_TYPE], ATA_T_RAM
+        jne .aws_oob
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], 0x01400000
+        jne .aws_oob
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_LO], 65536
+        jne .aws_oob
+        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_HI], 0
+        jne .aws_oob
+%endif
         mov eax, [ata_cur_dev]
         cmp eax, -1
         je .aws_oob
@@ -1178,6 +1250,9 @@ ata_write_sectors:
         mov esi, [.aws_src]
         call ata_write_sectors_raw
         jnc .aws_ok
+%ifdef ATV1_CONTROLLED_INIT
+        jmp .aws_oob
+%endif
         mov edi, [.aws_dev]
         mov dx, [edi + ATA_DEV_CTL]
         mov al, 0x04
