@@ -1,0 +1,131 @@
+; SPDX-License-Identifier: GPL-3.0-only
+; Opt-in entry gate inside the actual Mellivora kernel binary.
+; The loader requires the entry signature. Never fall through into the
+; normal PC hardware path: first prove the native kernel was reached.
+        jmp short atv1_guard_entry
+        db 'MVATV1G1'
+atv1_guard_entry:
+        cli
+        cld
+        cmp eax, 0x31565441
+        jne atv1_guard_stop
+        cmp esi, BOOTINFO_BASE
+        jne atv1_guard_stop
+        cmp esp, KERNEL_STACK
+        jne atv1_guard_stop
+        mov ax, cs
+        cmp ax, 0x08
+        jne atv1_guard_stop
+        mov ax, ds
+        cmp ax, 0x10
+        jne atv1_guard_stop
+        mov eax, cr0
+        and eax, 0x80000001
+        cmp eax, 1
+        jne atv1_guard_stop
+
+        cmp dword [esi + 0x2C], 0x31565441
+        jne atv1_guard_stop
+        cmp dword [esi + 0x00], 0
+        jne atv1_guard_stop
+        cmp dword [esi + 0x0C], 1
+        jne atv1_guard_stop
+        cmp dword [esi + 0x10], 0x00800000
+        jne atv1_guard_stop
+        cmp dword [esi + 0x14], 12
+        jb atv1_guard_stop
+        cmp dword [esi + 0x14], 0x00C00000
+        ja atv1_guard_stop
+        cmp dword [esi + 0x18], 0x01400000
+        jne atv1_guard_stop
+        cmp dword [esi + 0x1C], 65536
+        jne atv1_guard_stop
+        cmp dword [esi + 0x20], 10
+        jb atv1_guard_stop
+        cmp dword [esi + 0x20], 0x00400000
+        ja atv1_guard_stop
+        cmp dword [esi + 0x24], 0
+        jne atv1_guard_stop
+        cmp dword [esi + 0x28], 0x5241564D
+        jne atv1_guard_stop
+        cmp dword [0x00800000], 0x5241564D
+        jne atv1_guard_stop
+
+        ; E820 table must reside inside the separately reserved scratch area.
+        mov eax, [esi + 0x48]
+        cmp eax, 0x03400000
+        jb atv1_guard_stop
+        test eax, 0xFFF
+        jnz atv1_guard_stop
+        mov ebx, [esi + 0x4C]
+        cmp ebx, 0x10000
+        jb atv1_guard_stop
+        test ebx, 0xFFF
+        jnz atv1_guard_stop
+        add ebx, eax
+        jc atv1_guard_stop
+        cmp ebx, 0x10000000
+        ja atv1_guard_stop
+        add eax, 0x1000
+        cmp [esi + 0x08], eax
+        jne atv1_guard_stop
+        mov ecx, [esi + 0x04]
+        test ecx, ecx
+        jz atv1_guard_stop
+        cmp ecx, 384
+        ja atv1_guard_stop
+
+        ; Match the boot console's bounded 32-bit aperture assumptions.
+        cmp dword [esi + 0x40], 32
+        jne atv1_guard_stop
+        mov edi, [esi + 0x30]
+        cmp edi, 0x10000000
+        jb atv1_guard_stop
+        test edi, 3
+        jnz atv1_guard_stop
+        mov ebx, [esi + 0x34]
+        test ebx, 3
+        jnz atv1_guard_stop
+        cmp ebx, 65536
+        ja atv1_guard_stop
+        mov ecx, [esi + 0x38]
+        cmp ecx, 12
+        jb atv1_guard_stop
+        cmp ecx, 4096
+        ja atv1_guard_stop
+        lea eax, [ecx * 4]
+        cmp ebx, eax
+        jb atv1_guard_stop
+        mov eax, [esi + 0x3C]
+        cmp eax, 16
+        jb atv1_guard_stop
+        cmp eax, 2160
+        ja atv1_guard_stop
+        mul ebx
+        test edx, edx
+        jnz atv1_guard_stop
+        cmp eax, 0x02000000
+        ja atv1_guard_stop
+        add eax, edi
+        jc atv1_guard_stop
+
+        ; Green stripe in the upper margin confirms execution of kernel code.
+        ; No hardware register, filesystem, disk or firmware calls.
+        cmp dword [esi + 0x44], 0
+        jne atv1_guard_stop
+        mov dword [esi + 0x44], 0x4B4F3156
+        mov ebp, 8
+        mov edx, [esi + 0x38]
+        shl edx, 2
+        sub ebx, edx
+atv1_guard_row:
+        mov ecx, [esi + 0x38]
+        mov eax, 0x0000A000
+        rep stosd
+        add edi, ebx
+        dec ebp
+        jnz atv1_guard_row
+atv1_guard_stop:
+        cli
+        hlt
+        jmp atv1_guard_stop

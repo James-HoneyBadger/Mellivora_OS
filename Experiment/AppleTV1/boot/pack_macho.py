@@ -19,7 +19,8 @@ def align(n):
     return (n + PAGE - 1) & ~(PAGE - 1)
 
 
-def elf_segments(blob):
+def elf_segments(blob, handoff=False):
+    limit = (18 if handoff else 1) * 1024 * 1024
     if len(blob) < ELF_HEADER.size:
         raise ValueError("truncated ELF header")
     ident, kind, cpu, version, entry, phoff, _, _, ehsize, phsize, phnum, *_ = (
@@ -37,7 +38,7 @@ def elf_segments(blob):
         if (ptype != 1 or addr != phys or addr % PAGE or off % PAGE or
                 palign != PAGE or not filesz or filesz != memsz or
                 off < phoff + phnum * phsize or off + filesz > len(blob) or
-                filesz > 1024 * 1024):
+                filesz > limit):
             raise ValueError("invalid or non-file-backed probe load segment")
         if any(off < hi and lo < off + filesz for lo, hi in file_spans):
             raise ValueError("overlapping ELF file segments")
@@ -58,8 +59,8 @@ def segment(name, section, vm, vm_size, fileoff, size, prot, sect_addr,
                          12, 0, 0, sect_flags, 0, 0))
 
 
-def build(elf):
-    entry, text, data_addr, data = elf_segments(elf)
+def build(elf, handoff=False):
+    entry, text, data_addr, data = elf_segments(elf, handoff)
     text_size = PAGE + align(len(text))
     data_size = align(len(data))
     commands = (
@@ -78,18 +79,19 @@ def build(elf):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--handoff", action="store_true", help="allow guarded embedded payloads")
     parser.add_argument("elf", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     try:
-        if not args.elf.is_file() or args.elf.stat().st_size > 3 * 1024 * 1024:
+        if not args.elf.is_file() or args.elf.stat().st_size > (20 if args.handoff else 3) * 1024 * 1024:
             raise ValueError("expected a small regular ELF input")
         if args.output.is_symlink():
             raise ValueError("output must not be a symlink")
         if args.output.exists():
             if not args.output.is_file() or args.output.samefile(args.elf):
                 raise ValueError("output must be a separate regular file")
-        image = build(args.elf.read_bytes())
+        image = build(args.elf.read_bytes(), args.handoff)
         args.output.write_bytes(image)
     except (OSError, ValueError) as error:
         parser.exit(1, f"FAIL: {error}\n")

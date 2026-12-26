@@ -3,7 +3,9 @@
 Experimental native 32-bit x86 bring-up for AppleTV1,1 (A1218, 2007).
 Baseline: Mellivora/OS 16.0.1 source at `cdd6d5a89f09568b7b56615394e4c057dda99279`.
 A static i386 EFI/Mach-O entry probe now builds and passes host tests; it has
-not been booted on the real Apple TV. See [boot probe](boot/README.md).
+not been booted on the real Apple TV. The [guarded kernel handoff](boot/handoff/README.md)
+now stages a real kernel/archive and relocates away from 1 MiB before transfer.
+See also [boot probe](boot/README.md).
 Nothing in this directory changes the normal
 BIOS build, installer, release or machine profiles.
 
@@ -40,13 +42,12 @@ probe and verify this with a disk-image sentinel in emulation.
    geometry before trying the full kernel.
    Do not assume BIOS interrupts, VGA text mode, a COM1 port or a generic
    removable-media EFI executable will work.
-3. Implement an adapter from the observed firmware handoff to the existing
-   Mellivora live boot contract. Check physical memory ranges and overlap,
-   including the live regions below, boot parameters, stack, loader, GPU
-   framebuffer and reserved firmware regions. Disable interrupts, clear DF,
-   supply the flat GDT/selectors (CS=0x08, DS/SS=0x10) and appropriate CPU
-   state, then enter the kernel at 0x00100000. Do not jump into a
-   real-mode BIOS loader from EFI.
+3. The [guarded IA-32 adapter](boot/handoff/README.md) now translates EFI
+   descriptors, verifies fixed RAM windows, selects a separate scratch region,
+   reserves it in E820, copies both payloads, sets flat protected-mode selectors,
+   and transfers to the actual Mellivora kernel at 0x00100000. A build-time
+   guard acknowledges entry and halts before legacy device initialization.
+   The Apple TV guard uses a high boot-info page rather than the BIOS IVT/BDA.
 4. The initial probe includes a pitch-aware 32-bit framebuffer text console
    tested with 480p and 720p memory buffers. Confirm its actual pixel format
    and GPU aperture on hardware. Then integrate the renderer into the kernel

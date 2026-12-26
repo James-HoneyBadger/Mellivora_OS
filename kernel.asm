@@ -63,7 +63,11 @@
 ; it will hand out the kernel's own metadata.
 ; Keep in sync with docs/TECHNICAL_REFERENCE.md and populate.py.
 KERNEL_BASE         equ 0x00100000
+%ifdef ATV1_HANDOFF_PROBE
+KERNEL_STACK        equ 0x007F0000      ; Apple TV guard: reserved high stack
+%else
 KERNEL_STACK        equ 0x009FC00       ; Top of conventional memory for kernel stack
+%endif
 ; The image gets everything from KERNEL_BASE up to PROGRAM_BASE: a 4 MB window
 ; (8192 sectors on disk, guarded by the kernel_sectors.inc rule in the Makefile).
 ; It was 2 MB, which the tree had filled to the last sector; the wave's storage
@@ -142,18 +146,24 @@ VMA_COFF            equ 36
 ; COW_MAX_PAGES (the copy-on-write refcount table size) is derived from
 ; USER_DEMAND_BASE_MAX in kernel/paging.inc; cow_ref in data.inc is that big.
 
-; Boot info passed by stage 2 at 0x500
-BOOTINFO_DRIVE      equ 0x500
-BOOTINFO_MMAP_CNT   equ 0x504
-BOOTINFO_MMAP_PTR   equ 0x508
-BOOTINFO_LIVE       equ 0x50C       ; 1 = booted from live optical media
-BOOTINFO_ARC_BASE   equ 0x510       ; physical address of the live file archive
-BOOTINFO_ARC_SIZE   equ 0x514       ; archive size in bytes
-BOOTINFO_ROOT_BASE  equ 0x518       ; physical address of the RAM root volume
-BOOTINFO_ROOT_SECS  equ 0x51C       ; RAM root size in 512-byte sectors
-BOOTINFO_KERNEL_SIZE equ 0x520      ; kernel image size in bytes (native install
+; Same boot-info wire format, relocated away from the IVT/BDA for ATV1.
+%ifdef ATV1_HANDOFF_PROBE
+BOOTINFO_BASE       equ 0x007F0000
+%else
+BOOTINFO_BASE       equ 0x500
+%endif
+BOOTINFO_DRIVE      equ BOOTINFO_BASE + 0x00
+BOOTINFO_MMAP_CNT   equ BOOTINFO_BASE + 0x04
+BOOTINFO_MMAP_PTR   equ BOOTINFO_BASE + 0x08
+BOOTINFO_LIVE       equ BOOTINFO_BASE + 0x0C       ; 1 = booted from live optical media
+BOOTINFO_ARC_BASE   equ BOOTINFO_BASE + 0x10       ; physical address of the live file archive
+BOOTINFO_ARC_SIZE   equ BOOTINFO_BASE + 0x14       ; archive size in bytes
+BOOTINFO_ROOT_BASE  equ BOOTINFO_BASE + 0x18       ; physical address of the RAM root volume
+BOOTINFO_ROOT_SECS  equ BOOTINFO_BASE + 0x1C       ; RAM root size in 512-byte sectors
+BOOTINFO_KERNEL_SIZE equ BOOTINFO_BASE + 0x20      ; kernel image size in bytes (native install
                                     ; copies the running kernel from memory)
-BOOTINFO_BOOTMODE   equ 0x524       ; byte: 1 = auto-run installer, 2 = diagnostics
+BOOTINFO_BOOTMODE   equ BOOTINFO_BASE + 0x24       ; byte: 1 = auto-run installer, 2 = diagnostics
+BOOTINFO_ARC_HEADER equ BOOTINFO_BASE + 0x28
 
 ; VGA text mode
 VGA_BASE            equ 0xB8000
@@ -820,6 +830,9 @@ PROGRAM_EXIT_ADDR   equ PROGRAM_BASE + PROGRAM_MAX_SIZE - 16
 ; KERNEL ENTRY POINT
 ;=======================================================================
 kernel_entry:
+%ifdef ATV1_HANDOFF_PROBE
+        %include "Experiment/AppleTV1/boot/handoff/kernel_guard.inc"
+%endif
         ; Set up 32-bit segments and stack
         mov ax, 0x10            ; Flat data selector
         mov ds, ax

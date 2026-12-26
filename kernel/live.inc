@@ -278,7 +278,7 @@ live_populate:
         call vga_newline
         mov esi, .lp_magic_label
         call vga_print
-        mov eax, [0x528]
+        mov eax, [BOOTINFO_ARC_HEADER]
         call vga_print_hex
         mov al, 32
         call vga_putchar

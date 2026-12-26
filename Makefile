@@ -351,6 +351,9 @@ $(BOOT_BIN): $(BOOT_SRC)
 
 # Kernel include files (split for readability)
 KERNEL_INCS = $(wildcard kernel/*.inc)
+ifneq ($(findstring ATV1_HANDOFF_PROBE,$(KERNEL_DEFINES)),)
+KERNEL_INCS += Experiment/AppleTV1/boot/handoff/kernel_guard.inc
+endif
 
 # Assemble 32-bit kernel.
 #

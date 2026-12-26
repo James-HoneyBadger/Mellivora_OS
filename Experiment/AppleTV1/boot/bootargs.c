@@ -35,8 +35,11 @@ int atv_decode_bootargs(const uint8_t *raw, size_t size, struct atv_boot_info *o
     out->video.width = word(raw + 1056);
     out->video.height = word(raw + 1060);
     out->video.depth = word(raw + 1064);
+    out->tree_addr = word(raw + 1068);
+    out->tree_bytes = word(raw + 1072);
     out->kernel_addr = word(raw + 1076);
     out->kernel_bytes = word(raw + 1080);
+    out->system_table = word(raw + 1092);
     return 1;
 }
 

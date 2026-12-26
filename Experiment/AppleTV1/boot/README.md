@@ -71,6 +71,9 @@ and hash; confirm the original OS still starts without the USB.
 
 ## Next steps
 
+The isolated [guarded kernel handoff](handoff/README.md) is now implemented.
+The HDMI-only probe remains the default and should be tried first on hardware.
+
 1. Confirm the Mach-O format and the documented EAX entry contract on the
    real device. Verify the colors, pitch, aperture, and HDMI mode.
 2. Translate the actual EFI descriptors into a bounded E820-style map

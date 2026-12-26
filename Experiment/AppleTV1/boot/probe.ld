@@ -14,6 +14,7 @@ SECTIONS {
     . = ALIGN(0x1000);
     .data : { *(.data .data.*) } :data
     .bss : { *(.bss .bss.*) *(COMMON) } :data
+    atv_image_end = ALIGN(0x1000);
     ASSERT(SIZEOF(.bss) == 0, "probe cannot have implicit BSS")
     /DISCARD/ : { *(.eh_frame*) *(.note*) *(.comment*) }
 }
