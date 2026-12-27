@@ -99,3 +99,5 @@ Matching MVAR SHA-256:
 ## G3 HDMI console
 
 Physical G3 RAM boot reached Lair and listed HBFS files on December 26, 2026 (original G3 build). The new G3-only console sizes its viewport from the guarded framebuffer, scales original 5x7 glyphs 2x/3x/4x, supports lowercase and punctuation, and scrolls within the visible rectangle without touching pitch padding or the entry marker. Directory listing adapts to available columns. New build and physical qualification pending; retain the known-good G3 image.
+
+Console qualification: Acer diskless QEMU, HB_Boot test commit d455a65, 1280x720 (69x28) and 640x480 (50x28). Both passed kernel handoff, USB help/mem/ls, install refusal, startup banner, bottom-row scrolling, unchanged marker and pitch padding, and clear/reset. Kernel SHA256 59199f9ca30595f046adbbbe034cbc7a7c089d333107d408cfd0eaa5dcddd63f; physical Mach-O SHA256 1f9c63de5f4e2d78ac7c92bd348e076815198ea45979d8adce2d82a50daa7e0f. New console still requires physical HDMI qualification.
