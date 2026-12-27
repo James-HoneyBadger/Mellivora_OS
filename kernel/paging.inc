@@ -27,8 +27,16 @@
 ;   page directory   0x610000 .. 0x611000  (4 KB, 4 KB-aligned for CR3)
 ;   256 page tables  0x611000 .. 0x711000  (1 MB, PDEs 0..255)
 ;   1023 more PDEs are never used (the 1 GB the kernel ever addresses).
+%ifdef ATV1_RESIDENT_G3
+PAGE_DIR_ADDR    equ 0x04510000     ; Page directory (4 KB)
+%else
 PAGE_DIR_ADDR    equ 0x00610000     ; Page directory (4 KB)
+%endif
+%ifdef ATV1_RESIDENT_G3
+PAGE_TABLE_BASE  equ 0x04511000     ; First page table (256 x 4 KB)
+%else
 PAGE_TABLE_BASE  equ 0x00611000     ; First page table (256 x 4 KB)
+%endif
 PAGING_TABLES    equ 256            ; Tables for the first 1 GB of address space
 PAGING_MAP_MB    equ 512            ; RAM the kernel manages, 1:1 mapped at boot
 PAGING_MAP_TABLES equ PAGING_MAP_MB / 4  ; 128 tables, the most ever filled

@@ -3,7 +3,11 @@
 ; The loader requires the entry signature. Never fall through into the
 ; normal PC hardware path: first prove the native kernel was reached.
         jmp short atv1_guard_entry
+%ifdef ATV1_RESIDENT_G3
+        db 'MVATV1G3'
+%else
         db 'MVATV1G2'
+%endif
 atv1_guard_entry:
         cli
         cld
@@ -30,14 +34,22 @@ atv1_guard_entry:
         jne atv1_guard_stop
         cmp dword [esi + 0x0C], 1
         jne atv1_guard_stop
+%ifdef ATV1_RESIDENT_G3
+        cmp dword [esi + 0x10], 0x04700000
+%else
         cmp dword [esi + 0x10], 0x00800000
+%endif
         jne atv1_guard_stop
         cmp dword [esi + 0x14], 12
         jb atv1_guard_stop
         cmp dword [esi + 0x14], 0x00C00000
         ja atv1_guard_stop
         mov eax, [esi + 0x18]
+%ifdef ATV1_RESIDENT_G3
+        cmp eax, 0x05300000
+%else
         cmp eax, 0x01400000
+%endif
         jb atv1_guard_stop
         cmp eax, 0x0E000000
         ja atv1_guard_stop
@@ -53,12 +65,20 @@ atv1_guard_entry:
         jne atv1_guard_stop
         cmp dword [esi + 0x28], 0x5241564D
         jne atv1_guard_stop
+%ifdef ATV1_RESIDENT_G3
+        cmp dword [0x04700000], 0x5241564D
+%else
         cmp dword [0x00800000], 0x5241564D
+%endif
         jne atv1_guard_stop
 
         ; E820 table must reside inside the separately reserved scratch area.
         mov eax, [esi + 0x48]
+%ifdef ATV1_RESIDENT_G3
+        cmp eax, 0x07300000
+%else
         cmp eax, 0x03400000
+%endif
         jb atv1_guard_stop
         test eax, 0xFFF
         jnz atv1_guard_stop
@@ -153,6 +173,16 @@ atv1_guard_entry:
         add eax, edi
         jc atv1_guard_stop
 
+%ifdef ATV1_RESIDENT_G3
+        ; Resident input callback must point into the retained loader.
+        mov eax, [esi + 0x90]
+        cmp eax, 0x00101000
+        jb atv1_guard_stop
+        cmp eax, [esi + 0x94]
+        jae atv1_guard_stop
+        cmp dword [esi + 0x94], 0x04000000
+        ja atv1_guard_stop
+%endif
         ; Green stripe in the upper margin confirms execution of kernel code.
         ; No hardware register, filesystem, disk or firmware calls.
         cmp dword [esi + 0x44], 0

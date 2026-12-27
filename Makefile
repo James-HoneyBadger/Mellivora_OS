@@ -376,6 +376,10 @@ endif
 # overwrites the program window and then the page directory at 0x00610000.
 # Failing here beats a boot that silently corrupts itself.
 KERNEL_MAX_BYTES = 4194304
+KERNEL_LINK_BASE = 0x00100000
+ifneq ($(findstring ATV1_RESIDENT_G3,$(KERNEL_DEFINES)),)
+KERNEL_LINK_BASE = 0x04000000
+endif
 
 # Two passes, because the C module has to be linked before it can be assembled
 # in, and its link address depends on how big the kernel is:
@@ -392,7 +396,7 @@ $(C_OBJ_DIR)/kernel-probe.bin: $(KERNEL_SRC) $(KERNEL_INCS)
 
 $(C_OBJ_DIR)/kmod.addr: $(C_OBJ_DIR)/kernel-probe.bin Makefile
 	@SIZE=$$(wc -c < $<); \
-	ADDR=$$(( (0x00100000 + SIZE + 4095) & ~4095 )); \
+	ADDR=$$(( ($(KERNEL_LINK_BASE) + SIZE + 4095) & ~4095 )); \
 	printf '0x%08X\n' $$ADDR > $@; \
 	echo "  [c] C module slot at $$(cat $@)"
 

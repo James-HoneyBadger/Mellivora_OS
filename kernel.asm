@@ -38,10 +38,15 @@
 ; source also assembles as ELF32 (make symbols) so GDB has a symbol table:
 ; without ORG the symbols are section-relative, and the debugger adds the
 ; 1 MB load base with `add-symbol-file kernel.elf 0x00100000`.
+%ifdef ATV1_RESIDENT_G3
+%define ATV1_LOAD_BASE 0x04000000
+%else
+%define ATV1_LOAD_BASE 0x00100000
+%endif
 %ifdef KERNEL_ELF
         ; no ORG: ELF symbols are offsets from the load base
 %else
-[ORG 0x00100000]
+[ORG ATV1_LOAD_BASE]
 %endif
 
 ;=======================================================================
@@ -68,9 +73,13 @@
 ; KERNEL_RESERVED_END; anything lower must never reach the buddy allocator or
 ; it will hand out the kernel's own metadata.
 ; Keep in sync with docs/TECHNICAL_REFERENCE.md and populate.py.
-KERNEL_BASE         equ 0x00100000
+KERNEL_BASE         equ ATV1_LOAD_BASE
 %ifdef ATV1_HANDOFF_PROBE
+%ifdef ATV1_RESIDENT_G3
+KERNEL_STACK        equ 0x046F0000      ; Apple TV guard: reserved high stack
+%else
 KERNEL_STACK        equ 0x007F0000      ; Apple TV guard: reserved high stack
+%endif
 %else
 KERNEL_STACK        equ 0x009FC00       ; Top of conventional memory for kernel stack
 %endif
@@ -79,17 +88,37 @@ KERNEL_STACK        equ 0x009FC00       ; Top of conventional memory for kernel 
 ; It was 2 MB, which the tree had filled to the last sector; the wave's storage
 ; work needs the room. Growing it further means moving PROGRAM_BASE and every
 ; structure above it, not just this constant.
+%ifdef ATV1_RESIDENT_G3
+PROGRAM_BASE        equ 0x04400000      ; Programs load at 5MB
+%else
 PROGRAM_BASE        equ 0x00500000      ; Programs load at 5MB
+%endif
 KERNEL_MAX_SIZE     equ PROGRAM_BASE - KERNEL_BASE
+%ifdef ATV1_RESIDENT_G3
+PROGRAM_END_ADDR    equ 0x04500000      ; End of static program area (for sbrk)
+%else
 PROGRAM_END_ADDR    equ 0x00600000      ; End of static program area (for sbrk)
+%endif
 PROGRAM_MAX_SIZE    equ 0x00100000      ; Max 1MB per program = END - BASE
+%ifdef ATV1_RESIDENT_G3
+PMM_BITMAP          equ 0x04620000      ; Physical memory bitmap (128KB)
+%else
 PMM_BITMAP          equ 0x00720000      ; Physical memory bitmap (128KB)
+%endif
                                         ; 0x611000-0x711000 is now 256 page tables
                                         ; (1MB): every frame the allocator owns is
                                         ; identity-mapped, so the bitmap and the
                                         ; heap window moved up.
+%ifdef ATV1_RESIDENT_G3
+HEAP_BASE           equ 0x04680000      ; Kernel heap window (currently unused)
+%else
 HEAP_BASE           equ 0x00780000      ; Kernel heap window (currently unused)
+%endif
+%ifdef ATV1_RESIDENT_G3
+KERNEL_RESERVED_END equ 0x04700000      ; 8MB — lower bound of PMM-managed memory
+%else
 KERNEL_RESERVED_END equ 0x00800000      ; 8MB — lower bound of PMM-managed memory
+%endif
 BG_PROG_PAGES       equ 256             ; Pages per background program slot (1MB)
 BG_STACK_PAGES      equ 16             ; Pages per background task user stack (64KB)
 
@@ -154,7 +183,11 @@ VMA_COFF            equ 36
 
 ; Same boot-info wire format, relocated away from the IVT/BDA for ATV1.
 %ifdef ATV1_HANDOFF_PROBE
+%ifdef ATV1_RESIDENT_G3
+BOOTINFO_BASE       equ 0x046F0000
+%else
 BOOTINFO_BASE       equ 0x007F0000
+%endif
 %else
 BOOTINFO_BASE       equ 0x500
 %endif

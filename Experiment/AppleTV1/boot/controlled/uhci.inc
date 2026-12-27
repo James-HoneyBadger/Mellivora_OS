@@ -1,3 +1,12 @@
+%ifdef ATV1_RESIDENT_G3
+; Retain the validated HB_Boot polling path: no new controller reset or DMA.
+atv1_usb_find:
+        mov eax, 1
+        ret
+atv1_usb_poll:
+        call dword [BOOTINFO_BASE + 0x90]
+        ret
+%else
 ; SPDX-License-Identifier: GPL-3.0-only
 ; The bounded, input-only UHCI transport is built from the qualified HB_Boot
 ; driver. It occupies a reserved, disjoint range below PROGRAM_BASE.
@@ -31,3 +40,5 @@ atv1_usb_blob:
         incbin "Experiment/AppleTV1/boot/controlled/usb/build/usb.bin"
 %endif
 atv1_usb_blob_end:
+
+%endif

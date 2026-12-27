@@ -1675,7 +1675,7 @@ cmod_blob equ bss_end
 %endif
 ; NASM's TIMES and %if want a scalar expression, and a label with ORG is not
 ; one; $ - $$ is the offset from the start of the image, which is.
-%assign CMOD_OFF (CMOD_ADDR - 0x00100000)
+%assign CMOD_OFF (CMOD_ADDR - ATV1_LOAD_BASE)
 %if (($ - $$) > CMOD_OFF)
     %error "the kernel has grown past the C module slot - rebuild through the Makefile"
 %endif
