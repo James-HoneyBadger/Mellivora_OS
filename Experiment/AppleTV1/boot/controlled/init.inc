@@ -115,6 +115,9 @@ atv1_controlled_entry:
         mov dword [ATV_PHASE], 4
         mov esi, atv1_input_ready
         call vga_print
+%ifdef ATV1_RESIDENT_G3
+        call atv1_process_init
+%endif
         jmp atv1_shell
 atv1_ram_magic:
         shl eax, 9

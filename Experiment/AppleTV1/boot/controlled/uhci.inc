@@ -4,7 +4,7 @@ atv1_usb_find:
         mov eax, 1
         ret
 atv1_usb_poll:
-        call dword [BOOTINFO_BASE + 0x90]
+        call atv1_poll_input
         ret
 %else
 ; SPDX-License-Identifier: GPL-3.0-only

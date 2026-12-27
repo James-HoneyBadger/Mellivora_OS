@@ -263,6 +263,7 @@ atv1_clear:
         ret
 %ifdef ATV1_RESIDENT_G3
 %include "Experiment/AppleTV1/boot/controlled/runtime_g3.inc"
+%include "Experiment/AppleTV1/boot/controlled/process_g3.inc"
 %endif
 atv1_commands:
         dd atv1_help_name, atv1_help
@@ -286,6 +287,9 @@ atv1_commands:
         dd atv1_df_name, atv1_df
         dd atv1_sysinfo_name, atv1_sysinfo
         dd atv1_ver_name, atv1_sysinfo
+        dd atv1_run_name, atv1_run
+        dd atv1_ps_name, atv1_ps
+        dd atv1_mouse_name, atv1_mouse
 %endif
         dd 0,0
 atv1_presets: dd atv1_help_name, atv1_mem_name, atv1_ls_name, atv1_pwd_name
@@ -312,7 +316,10 @@ atv1_stat_name: db "stat",0
 atv1_df_name: db "df",0
 atv1_sysinfo_name: db "sysinfo",0
 atv1_ver_name: db "ver",0
-atv1_help_text: db "HELP MEM LS PWD CD ECHO CLEAR",10,"SYSINFO VER DF STAT name",10,"MKDIR name | TOUCH name | WRITE name text",10,"CAT name | CP source dest | RM name",10,"Local text files; no overwrite. RAM ONLY; NO INSTALL OR RUN",10,0
+atv1_run_name: db "run",0
+atv1_ps_name: db "ps",0
+atv1_mouse_name: db "mouse",0
+atv1_help_text: db "HELP MEM LS PWD CD ECHO CLEAR",10,"SYSINFO VER DF STAT name",10,"MKDIR name | TOUCH name | WRITE name text",10,"CAT name | CP source dest | RM name",10,"RUN hello | args TEXT | probe | fault",10,"PS MOUSE | RAM ONLY; NO INSTALL",10,0
 %else
 atv1_help_text: db "HELP MEM LS PWD CD ECHO CLEAR",10,"RAM ONLY; NO INSTALL OR RUN",10,0
 %endif
