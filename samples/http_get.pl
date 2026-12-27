@@ -96,7 +96,7 @@ sub content_length {
 # ---- Demo ------------------------------------------------------------
 my @test_urls = (
     'http://example.com/index.html',
-    'http://api.honey-badger.org:8080/status',
+    'http://api.example.com:8080/status',
     'http://files.mellivora.local/kernel.bin',
 );
 
