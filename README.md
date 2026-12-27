@@ -13,9 +13,9 @@ Version 16 is command-line oriented; Burrows is archived, not shipped.
 
 [Release downloads](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases) | [16.0.1 release notes](docs/release-16/RELEASE-16.0.1.md) | [Known issues](docs/KNOWN_ISSUES.md)
 
-Try Mellivora in a fresh BIOS x86 virtual machine using QEMU or UTM
-(x86 emulation on Apple Silicon). The Intel MacBook Pro is the primary
-x86/KVM test host. Physical PC boot and installation remain experimental.
+Try Mellivora in a fresh BIOS x86 virtual machine using QEMU. The project
+uses a Debian x86/KVM test host. Physical PC boot and installation
+remain experimental.
 
 Fresh unencrypted system images and installations use HBFS v4. Existing
 plain v3 volumes are preserved. Experimental encrypted volumes are refused;

@@ -2278,6 +2278,7 @@ hbfs_free_block:
 ; Returns: CF set on error
 hbfs_create_file:
         pushad
+        mov byte [hbfs_last_err], 0
         call hbfs_require_writable
         jc .hcf_denied
         ; A create may delete an existing entry before it allocates, so refuse
@@ -2298,6 +2299,7 @@ hbfs_create_file:
         ; the directory entry, so a crash can never leave allocated-but-orphan
         ; blocks or an entry pointing at unallocated space.
         call hbfs_journal_begin
+        jc .write_fail
         ; Save parameters to local variables
         mov [.save_size], ecx
         mov [.save_data], edi
@@ -2306,15 +2308,17 @@ hbfs_create_file:
 
         ; Load directory and check if file already exists
         call hbfs_load_root_dir
+        jc .write_fail
         call hbfs_find_file
         jc .not_exists
         call hbfs_delete_file_entry
-        jc .hcf_denied          ; the old entry is still there: adding a
+        jc .hcf_tx_denied       ; the old entry is still there: adding a
                                 ; second one would give the name two owners
 .not_exists:
 
         ; Reload directory (may have changed after delete)
         call hbfs_load_root_dir
+        jc .write_fail
         mov edi, hbfs_dir_buf
         call hbfs_get_max_entries
         mov ecx, eax
@@ -2327,9 +2331,11 @@ hbfs_create_file:
 
         ; Directory full
         mov byte [hbfs_last_err], 2
-        popad
-        stc
-        ret
+        jmp .write_fail
+
+.hcf_tx_denied:
+        mov byte [hbfs_last_err], 1
+        jmp .write_fail
 
 .hcf_denied:
         mov byte [hbfs_last_err], 1
@@ -2476,8 +2482,12 @@ hbfs_create_file:
 
 .alloc_fail:
         mov byte [hbfs_last_err], 3
-        call hbfs_journal_abort
 .write_fail:
+        ; Never report an unexplained error zero on a failed I/O path.
+        cmp byte [hbfs_last_err], 0
+        jne .hcf_abort
+        mov byte [hbfs_last_err], 5 ; directory, journal or data I/O
+.hcf_abort:
         ; A failed file-data write must not leave the transaction open: an
         ; uncommitted log would be replayed (undoing the metadata) long after
         ; the caller has moved on.

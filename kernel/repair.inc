@@ -19,7 +19,7 @@
 ; cleared as they are met, so what is still set afterwards is exactly the
 ; leaks, and a second pass sets the referenced bits again. Nothing is written
 ; until the end, so a machine that dies mid-check leaves the volume untouched,
-; and one that dies during the single bitmap write is fixed by the next run.
+; and a journalled repair that dies while writing metadata can be rolled back.
 ;=======================================================================
 
 REPAIR_MAX_DEPTH      equ HBFS_DT_MAX_DEPTH
@@ -684,14 +684,51 @@ repair_scan:
 ;-----------------------------------------------------------------------
 repair_apply:
         pushad
-        mov eax, HBFS_BITMAP_START
-        mov ecx, HBFS_BITMAP_SECTS
-        mov esi, hbfs_bitmap_buf
-        call hbfs_meta_write
+        ; A repair is a metadata transaction too. Writing all 128 bitmap
+        ; sectors without a journal let a crash leave a v4 checksum and the
+        ; superblock free count inconsistent. The undo log is deliberately
+        ; small: log only sectors whose contents actually change, including
+        ; the v4 checksum trailer, and refuse/roll back if the log fills.
+        ; cmd_repair has already refused active snapshots.
+        call hbfs_journal_begin
         jc .ra_fail
+        cmp dword [hbfs_super_buf], HBFS4_MAGIC
+        jne .ra_stamped
+        mov eax, hbfs_bitmap_buf
+        mov ecx, HBFS_BITMAP_SIZE
+        call hbfs_stamp_run
+.ra_stamped:
+        mov dword [.ra_lba], HBFS_BITMAP_START
+        mov dword [.ra_offset], 0
+.ra_sector:
+        mov eax, [.ra_lba]
+        mov ecx, 1
+        mov edi, hbfs_block_buf
+        call ata_read_sectors
+        jc .ra_fail
+        mov esi, hbfs_bitmap_buf
+        add esi, [.ra_offset]
+        mov edi, hbfs_block_buf
+        mov ecx, 512 / 4
+        cld
+        repe cmpsd
+        je .ra_next
+        mov eax, [.ra_lba]
+        call hbfs_journal_log_sector
+        jc .ra_fail
+        mov eax, [.ra_lba]
+        mov ecx, 1
+        mov esi, hbfs_bitmap_buf
+        add esi, [.ra_offset]
+        call ata_write_sectors
+        jc .ra_fail
+.ra_next:
+        inc dword [.ra_lba]
+        add dword [.ra_offset], 512
+        cmp dword [.ra_offset], HBFS_BITMAP_SIZE
+        jb .ra_sector
 
-        ; Read it back. A torn 64 KB write is silent otherwise, and this is
-        ; the one write a repair cannot check by trying again later.
+        ; Read it back while the undo transaction is still open.
         mov dword [hbfs_bitmap_valid], 0
         call hbfs_load_bitmap
         jc .ra_fail
@@ -742,6 +779,9 @@ repair_apply:
         add eax, [repair_orphans]
         jnz .ra_fail
 
+        ; Commit only after both metadata runs and the ownership walk agree.
+        call hbfs_journal_commit
+        jc .ra_fail
         ; The bitmap now matches the tree, so allocation may resume without
         ; a reboot.
         mov dword [hbfs_alloc_guard], 0
@@ -749,12 +789,18 @@ repair_apply:
         popad
         ret
 .ra_fail:
+        ; Abort is safe if no transaction is open; commit failures that
+        ; require mount recovery latch the volume read-only instead.
+        call hbfs_journal_abort
+        mov dword [hbfs_alloc_guard], 1
         mov dword [hbfs_bitmap_valid], 0
         mov dword [esp + 28], -1
         popad
         ret
 .ra_entries: dd 0
 .ra_ref:     dd 0
+.ra_lba:     dd 0
+.ra_offset:  dd 0
 
 ;-----------------------------------------------------------------------
 ; repair_discard_journal - give up on a log that cannot be replayed

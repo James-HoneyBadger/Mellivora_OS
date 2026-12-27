@@ -114,7 +114,8 @@ def _verdict(text: str) -> str:
 
 def repair(image: Path, fix: bool = False) -> dict:
     """One boot and one repair verdict; never retry a possibly mutated image."""
-    result = qemu_drive(image, "repair fix" if fix else "repair",
+    # Give a slow guest the same verdict window as boot. Never replay a fix.
+    result = qemu_drive(image, "repair fix" if fix else "repair", wait=180,
                         expect=("REPAIR_",))
     text = result.get("text", "")
     match = REPORT.search(text.replace("\n", " "))

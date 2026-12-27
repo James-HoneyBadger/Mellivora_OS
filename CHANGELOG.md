@@ -3,6 +3,8 @@
 ## v16.0.1 - HBFS recovery and USB reliability
 
 - Refuse allocation and boot settings writes while HBFS ownership is untrusted.
+- Journal changed bitmap sectors during repair, including the HBFS v4 checksum trailer; verify consistency before committing and guard allocation on failure.
+- Allow bounded extra time for slow ATA data and flush phases; retain DRQ, error and completion checks.
 - On a damaged volume with an active snapshot, preserve access to the snapshot and require explicit snapshot drop before repair. The guarded drop detaches without altering the bitmap; repair reclaims unreferenced blocks.
 - Stabilize UHCI/EHCI control transfer timeouts, enlarge the USB diagnostic buffer, and retain diagnostic output on failure.
 - Bound installer test deadlines by payload size and verify release asset uploads safely on retry.
