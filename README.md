@@ -2,6 +2,10 @@
 
 # Mellivora/OS 16.0.1
 
+<!-- hbu-portfolio-badges -->
+[![Ci](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/HoneyBadgerUniverseLLC/Mellivora_OS?include_prereleases)](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases) [![License](https://img.shields.io/github/license/HoneyBadgerUniverseLLC/Mellivora_OS)](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/blob/main/LICENSE)
+<!-- /hbu-portfolio-badges -->
+
 [Project Wiki](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/wiki)
 
 An independent hobby operating system for 32-bit BIOS-compatible x86 PCs,
