@@ -140,6 +140,9 @@ atv1_halt:
 
 ; Render 5x7 glyphs at 2x into 12x16 cells, preserving the green entry stripe.
 ; Fixed 36x12 viewport fits even the smallest accepted 480x240 display.
+%ifdef ATV1_RESIDENT_G3
+%include "Experiment/AppleTV1/boot/controlled/console_g3.inc"
+%else
 atv1_screen_reset:
         pushad
         mov edi, [BOOTINFO_BASE + 0x30]
@@ -331,15 +334,25 @@ atv1_putchar:
         popad
         ret
 
+%endif
+
 atv1_idtr: dw 256 * 8 - 1
            dd idt_table
 atv1_col: dd 0
 atv1_row: dd 0
+%ifdef ATV1_RESIDENT_G3
+atv1_title: db "Mellivora/OS",10,"Honey Badger Universe | Apple TV 1",10,10,0
+%else
 atv1_title: db "MELLIVORA/OS - APPLE TV 1",10,0
+%endif
 atv1_mem_ok: db "RAM ALLOCATOR READY",10,0
 atv1_ready: db "CONTROLLED RAM BOOT READY",10,"HBFS LIVE ARCHIVE MOUNTED",10,"NO PHYSICAL DISK ACCESS",10,0
 atv1_usb_search: db "SEARCHING FOR USB INPUT",10,0
+%ifdef ATV1_RESIDENT_G3
+atv1_input_ready: db "Keyboard ready. Type help for commands.",10,10,0
+%else
 atv1_input_ready: db "RAM CONSOLE: TYPE HELP",10,0
+%endif
 atv1_remote_ready: db "IR READY - PRESS A REMOTE BUTTON",10,0
 atv1_remote_missing: db "NO SUPPORTED IR RECEIVER ACTIVE",10,0
 atv1_failed: db "CONTROLLED BOOT FAILED",10,0

@@ -95,3 +95,7 @@ Tested kernel SHA-256:
 779ca2c13a5e903e583a7fbe39bfff7129b75f1574ec987a78fffb827723b1b5
 Matching MVAR SHA-256:
 4cd95dc613394ee268cf4e48c170962bc747601c8d9388add41c270e694efe6b
+
+## G3 HDMI console
+
+Physical G3 RAM boot reached Lair and listed HBFS files on December 26, 2026 (original G3 build). The new G3-only console sizes its viewport from the guarded framebuffer, scales original 5x7 glyphs 2x/3x/4x, supports lowercase and punctuation, and scrolls within the visible rectangle without touching pitch padding or the entry marker. Directory listing adapts to available columns. New build and physical qualification pending; retain the known-good G3 image.

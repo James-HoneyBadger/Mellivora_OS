@@ -158,7 +158,92 @@ atv1_mem:
 atv1_ls:
         ; List current real volume directory without route/flag parsing.
         mov dword [cmd_flags], 0
+%ifdef ATV1_RESIDENT_G3
+        ; Variable-width listing: reserve room for each name before printing.
+        pushad
+        call hbfs_load_root_dir
+        mov edi, hbfs_dir_buf
+        call hbfs_get_max_entries
+        mov ecx, eax
+        xor ebx, ebx
+.next_file:
+        cmp byte [edi + DIRENT_TYPE], FTYPE_FREE
+        je .skip_file
+        cmp byte [edi + DIRENT_TYPE], FTYPE_STREAM
+        je .skip_file
+        inc ebx
+        xor edx, edx
+.name_len:
+        cmp edx, DIRENT_TYPE
+        jae .name_ready
+        cmp byte [edi+edx], 0
+        je .name_ready
+        inc edx
+        jmp .name_len
+.name_ready:
+        mov eax, [atv1_col]
+        test eax, eax
+        jz .print_name
+        add eax, edx
+        cmp eax, [atv1_cols]
+        jbe .print_name
+        mov al, 10
+        call vga_putchar
+.print_name:
+        mov esi, edi
+        push ecx
+        mov ecx, edx
+        JECXZ .name_done
+.name_chars:
+        lodsb
+        call vga_putchar
+        loop .name_chars
+.name_done:
+        pop ecx
+        ; Align next name to a 24-column stop, with at least 2 spaces.
+        mov eax, [atv1_col]
+        add eax, 2
+        xor edx, edx
+        push ebx
+        mov ebx, 24
+        div ebx
+        test edx, edx
+        jz .aligned
+        inc eax
+.aligned:
+        imul eax, 24
+        pop ebx
+        cmp eax, [atv1_cols]
+        jae .line_end
+        mov edx, eax
+.pad_name:
+        mov al, ' '
+        call vga_putchar
+        cmp [atv1_col], edx
+        jb .pad_name
+        jmp .skip_file
+.line_end:
+        mov al, 10
+        call vga_putchar
+.skip_file:
+        add edi, HBFS_DIR_ENTRY_SIZE
+        dec ecx
+        jnz .next_file
+        cmp dword [atv1_col], 0
+        je .summary
+        mov al, 10
+        call vga_putchar
+.summary:
+        mov esi, msg_dir_count
+        call vga_print
+        mov eax, ebx
+        call vga_print_dec
+        mov esi, msg_dir_files
+        call vga_print
+        popad
+%else
         call cmd_list_dir_body
+%endif
         ret
 atv1_cd:
         call cmd_cd_internal
