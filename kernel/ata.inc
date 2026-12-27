@@ -767,7 +767,8 @@ ata_read_sectors_raw:
         jne .error_none
         cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_TYPE], ATA_T_RAM
         jne .error_none
-        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], 0x01400000
+        mov eax, [BOOTINFO_ROOT_BASE]
+        cmp [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], eax
         jne .error_none
         cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_LO], 65536
         jne .error_none
@@ -920,7 +921,8 @@ ata_write_sectors_raw:
         jne .werror_none
         cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_TYPE], ATA_T_RAM
         jne .werror_none
-        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], 0x01400000
+        mov eax, [BOOTINFO_ROOT_BASE]
+        cmp [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], eax
         jne .werror_none
         cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_LO], 65536
         jne .werror_none
@@ -1095,7 +1097,8 @@ ata_read_sectors:
         jne .ars_oob
         cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_TYPE], ATA_T_RAM
         jne .ars_oob
-        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], 0x01400000
+        mov eax, [BOOTINFO_ROOT_BASE]
+        cmp [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], eax
         jne .ars_oob
         cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_LO], 65536
         jne .ars_oob
@@ -1196,7 +1199,8 @@ ata_write_sectors:
         jne .aws_oob
         cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_TYPE], ATA_T_RAM
         jne .aws_oob
-        cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], 0x01400000
+        mov eax, [BOOTINFO_ROOT_BASE]
+        cmp [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_PORT], eax
         jne .aws_oob
         cmp dword [ata_dev_table + ATA_RAM_SLOT * ATA_DEV_RECSIZE + ATA_DEV_CAP_LO], 65536
         jne .aws_oob

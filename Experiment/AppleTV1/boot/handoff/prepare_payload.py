@@ -9,11 +9,11 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import preflight
 
-GUARD = b"\xeb\x08MVATV1G1"
+GUARD = b"\xeb\x08MVATV1G2"
 
 
 def prepare(kernel, archive, out):
-    if not kernel.startswith(GUARD):
+    if not kernel.startswith((GUARD, b"\xeb\x08MVATV1G1")):
         raise ValueError("kernel must be built with ATV1_HANDOFF_PROBE=1")
     preflight.validate(kernel, archive)
     out.mkdir(parents=True, exist_ok=True)

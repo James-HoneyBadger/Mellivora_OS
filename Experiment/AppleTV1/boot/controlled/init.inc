@@ -24,9 +24,9 @@ atv1_controlled_entry:
         mov dword [ATV_PHASE], 1
         ; Refuse a viewport too small for our fixed diagnostic cells.
         cmp dword [BOOTINFO_BASE + 0x38], 480
-        jb atv1_fail
+        jb atv1_halt
         cmp dword [BOOTINFO_BASE + 0x3C], 240
-        jb atv1_fail
+        jb atv1_halt
         mov edi, bss_start
         mov ecx, bss_end - bss_start
         xor eax, eax
@@ -118,9 +118,11 @@ atv1_controlled_entry:
         jmp atv1_shell
 atv1_ram_magic:
         shl eax, 9
-        mov eax, [eax + 0x01400000]
+        add eax, [live_root_base]
+        mov eax, [eax]
         ret
 atv1_fault:
+        cld
         mov esi, esp
         mov edi, ATV_FAULT_STACK
         mov ecx, 5

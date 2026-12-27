@@ -3,7 +3,7 @@
 ; The loader requires the entry signature. Never fall through into the
 ; normal PC hardware path: first prove the native kernel was reached.
         jmp short atv1_guard_entry
-        db 'MVATV1G1'
+        db 'MVATV1G2'
 atv1_guard_entry:
         cli
         cld
@@ -36,8 +36,13 @@ atv1_guard_entry:
         jb atv1_guard_stop
         cmp dword [esi + 0x14], 0x00C00000
         ja atv1_guard_stop
-        cmp dword [esi + 0x18], 0x01400000
-        jne atv1_guard_stop
+        mov eax, [esi + 0x18]
+        cmp eax, 0x01400000
+        jb atv1_guard_stop
+        cmp eax, 0x0E000000
+        ja atv1_guard_stop
+        test eax, 0xFFF
+        jnz atv1_guard_stop
         cmp dword [esi + 0x1C], 65536
         jne atv1_guard_stop
         cmp dword [esi + 0x20], 10
@@ -66,6 +71,14 @@ atv1_guard_entry:
         jc atv1_guard_stop
         cmp ebx, 0x10000000
         ja atv1_guard_stop
+        ; Reject overlap between the validated 32 MiB root and scratch.
+        mov edx, [esi + 0x18]
+        cmp edx, ebx
+        jae .root_disjoint
+        add edx, 0x02000000
+        cmp edx, eax
+        ja atv1_guard_stop
+.root_disjoint:
         add eax, 0x1000
         cmp [esi + 0x08], eax
         jne atv1_guard_stop
@@ -74,6 +87,37 @@ atv1_guard_entry:
         jz atv1_guard_stop
         cmp ecx, 384
         ja atv1_guard_stop
+        ; The loader's complete E820 map must reserve the entire root in
+        ; one type-2 interval, and no available interval may overlap it.
+        ; The map is bounded within scratch's first 64 KiB.
+        mov edi, eax
+        mov edx, [esi + 0x18]
+        lea ebp, [edx + 0x02000000]
+        xor ebx, ebx
+.root_map:
+        cmp dword [edi + 4], 0
+        jne atv1_guard_stop
+        cmp dword [edi + 12], 0
+        jne atv1_guard_stop
+        mov eax, [edi]
+        add eax, [edi + 8]
+        jc atv1_guard_stop
+        cmp eax, edx
+        jbe .root_next
+        cmp [edi], ebp
+        jae .root_next
+        cmp dword [edi + 16], 2
+        jne atv1_guard_stop
+        cmp [edi], edx
+        ja .root_next
+        cmp eax, ebp
+        jb .root_next
+        mov ebx, 1
+.root_next:
+        add edi, 24
+        loop .root_map
+        test ebx, ebx
+        jz atv1_guard_stop
 
         ; Match the boot console's bounded 32-bit aperture assumptions.
         cmp dword [esi + 0x40], 32

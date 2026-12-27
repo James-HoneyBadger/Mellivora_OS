@@ -70,3 +70,28 @@ TV qualification. The restricted command set is intentionally not the full
 Mellivora scheduler/runtime. Actual USB/IR and firmware framebuffer behavior,
 including rejection of undersized framebuffers, must be validated before
 physical deployment. No disk or rescue-media changes were made.
+
+## Relocatable RAM root (G2 contract)
+
+The physical Apple TV rescue kernel reported a reserved range
+0x025B0000..0x02600FFF, overlapping the original 20..52 MiB root.
+The new MVATV1G2 guard permits a page-aligned 32 MiB RAM root at or
+above 20 MiB, rejects scratch overlap, and requires the EFI-derived
+E820 projection to reserve the entire root with no usable overlap.
+The ATA routines compare the RAM device against the validated
+boot-info root, still refuse all physical drives, and retain the
+32 MiB bound. PMM respects the projected E820 exclusions.
+
+HB_Boot's current planner selects the first sufficient conventional
+extent, projects the memory hole and root as reserved, and refuses G1
+kernels if the root moved. This is not an assertion that the Linux
+reservation is a firmware reservation; actual EFI data governs the
+native plan. With the conservative synthetic hole, the G2 full
+kernel/archive booted through HB_Boot, formatted/mounted RAM HBFS,
+accepted USB keyboard commands, verified framebuffer output, and
+left the read-only fixture unchanged. No physical handoff yet.
+
+Tested kernel SHA-256:
+779ca2c13a5e903e583a7fbe39bfff7129b75f1574ec987a78fffb827723b1b5
+Matching MVAR SHA-256:
+4cd95dc613394ee268cf4e48c170962bc747601c8d9388add41c270e694efe6b

@@ -35,11 +35,11 @@ static uint32_t crc32c(const uint8_t *p, uint32_t size)
 }
 static int guarded_kernel(const uint8_t *p, uint32_t size)
 {
-    static const uint8_t tag[] = {0xEB, 8, 'M','V','A','T','V','1','G','1'};
+    static const uint8_t tag[] = {0xEB, 8, 'M','V','A','T','V','1','G','2'};
     if (size < sizeof(tag))
         return 0;
     for (uint32_t i = 0; i < sizeof(tag); ++i)
-        if (p[i] != tag[i])
+        if (p[i] != tag[i] && !(i == sizeof(tag)-1 && p[i] == '1'))
             return 0;
     return 1;
 }

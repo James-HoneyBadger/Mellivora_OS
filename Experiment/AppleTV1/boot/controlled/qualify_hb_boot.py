@@ -3,7 +3,7 @@
 """Diskless HB_Boot -> actual native interactive Apple TV targets.
 Only synthetic, read-only regular-file catalog media; no NIC or disk passthrough.
 """
-import argparse,json,re,socket,struct,subprocess,sys,tempfile,time
+import argparse,json,os,re,socket,struct,subprocess,sys,tempfile,time
 from pathlib import Path
 
 def symbols(path):
@@ -90,6 +90,10 @@ def main():
                     wait(lambda:u32(0x7f0050)==5 and b"Lair:/" in transcript(),"real Mellivora RAM/HBFS runtime prompt",150)
                     assert u32(0x7f0044)==0x4B4F3156 and u32(0x7f0068)!=0
                     assert u32(0x7f0058)&1,"USB keyboard not enumerated"
+                    if os.environ.get("HBBOOT_EFI_HOLE")=="1":
+                        assert u32(0x7f0018)==0x02601000,"root was not relocated past the hardware-map hole"
+                        assert u32(0x7f0048)>=0x04601000,"scratch overlaps relocated root"
+                        print("PASS: relocated 32 MiB RAM root at 0x02601000; disjoint scratch",flush=True)
                 def type_line(line):
                     special={" ":"spc","/":"slash",".":"dot","-":"minus","=":"equal",",":"comma",
                              "+":("shift","equal"),"*":("shift","8"),'"':("shift","apostrophe"),
