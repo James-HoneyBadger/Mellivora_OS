@@ -1,5 +1,9 @@
 # Contributing to Mellivora OS
 
+## Contribution target
+
+Open an issue first to agree on a contribution branch. If an existing development or maintenance branch is appropriate, branch from it and target it in your pull request; otherwise the maintainer will confirm the base. Do not assume the default branch is the right target. Do not target a stable release branch without maintainer agreement. The stable `main` branch requires pull requests for everyone, including the maintainer; force pushes and deletion are blocked. Existing CI and review requirements apply. Releases and golden versions remain maintainer decisions. For common guidance, see the [shared contribution policy](https://github.com/HoneyBadgerUniverseLLC/.github/blob/main/CONTRIBUTING.md).
+
 Thank you for your interest in contributing! Mellivora OS combines NASM x86
 assembly with freestanding C for kernel subsystems, the runtime, and user
 programs. See [the installation guide](docs/INSTALL.md) for the complete,
@@ -373,10 +377,10 @@ unexpected exceptions or resets.
 
 ## Submitting a Pull Request
 
-1. **Fork** the repository and create a branch from `main`:
+1. **Fork** the repository, confirm the contribution target in an issue, and create a branch from it:
 
    ```bash
-   git checkout -b feature/my-new-thing
+   git checkout -b feature/my-new-thing origin/CONFIRMED-BRANCH
    ```
 
 2. **Make your changes** following the style guide and checklist above.
@@ -404,7 +408,7 @@ unexpected exceptions or resets.
    - Changed build behavior → update `INSTALL.md`
    - Changed shell command → update `USER_GUIDE.md`
 
-6. **Open a pull request** against the `main` branch. The PR description
+6. **Open a pull request** against the confirmed contribution branch. The PR description
    should explain what the change does and why, and note any testing done.
 
 ### What to expect
