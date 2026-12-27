@@ -261,6 +261,9 @@ atv1_echo:
 atv1_clear:
         call atv1_screen_reset
         ret
+%ifdef ATV1_RESIDENT_G3
+%include "Experiment/AppleTV1/boot/controlled/runtime_g3.inc"
+%endif
 atv1_commands:
         dd atv1_help_name, atv1_help
         dd atv1_mem_name, atv1_mem
@@ -269,6 +272,21 @@ atv1_commands:
         dd atv1_cd_name, atv1_cd
         dd atv1_echo_name, atv1_echo
         dd atv1_clear_name, atv1_clear
+%ifdef ATV1_RESIDENT_G3
+        dd atv1_cat_name, atv1_cat
+        dd atv1_type_name, atv1_cat
+        dd atv1_mkdir_name, atv1_mkdir
+        dd atv1_touch_name, atv1_touch
+        dd atv1_write_name, atv1_write
+        dd atv1_cp_name, atv1_copy
+        dd atv1_copy_name, atv1_copy
+        dd atv1_rm_name, atv1_rm
+        dd atv1_del_name, atv1_rm
+        dd atv1_stat_name, atv1_stat
+        dd atv1_df_name, atv1_df
+        dd atv1_sysinfo_name, atv1_sysinfo
+        dd atv1_ver_name, atv1_sysinfo
+%endif
         dd 0,0
 atv1_presets: dd atv1_help_name, atv1_mem_name, atv1_ls_name, atv1_pwd_name
 atv1_help_name: db "help",0
@@ -280,7 +298,24 @@ atv1_echo_name: db "echo",0
 atv1_clear_name: db "clear",0
 atv1_prompt: db "Lair:",0
 atv1_prompt_tail: db "> ",0
+%ifdef ATV1_RESIDENT_G3
+atv1_cat_name: db "cat",0
+atv1_type_name: db "type",0
+atv1_mkdir_name: db "mkdir",0
+atv1_touch_name: db "touch",0
+atv1_write_name: db "write",0
+atv1_cp_name: db "cp",0
+atv1_copy_name: db "copy",0
+atv1_rm_name: db "rm",0
+atv1_del_name: db "del",0
+atv1_stat_name: db "stat",0
+atv1_df_name: db "df",0
+atv1_sysinfo_name: db "sysinfo",0
+atv1_ver_name: db "ver",0
+atv1_help_text: db "HELP MEM LS PWD CD ECHO CLEAR",10,"SYSINFO VER DF STAT name",10,"MKDIR name | TOUCH name | WRITE name text",10,"CAT name | CP source dest | RM name",10,"Local text files; no overwrite. RAM ONLY; NO INSTALL OR RUN",10,0
+%else
 atv1_help_text: db "HELP MEM LS PWD CD ECHO CLEAR",10,"RAM ONLY; NO INSTALL OR RUN",10,0
+%endif
 atv1_unknown: db "COMMAND NOT AVAILABLE - HELP",10,0
 atv1_cd_error: db "DIRECTORY NOT FOUND",10,0
 atv1_mem_text: db " FREE PAGES",10,0
