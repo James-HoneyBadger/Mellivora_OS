@@ -1,9 +1,10 @@
 ; SPDX-License-Identifier: GPL-3.0-only
-; One foreground ring-3 process, using bounded segmentation with no paging.
-; Apps built for zero-based segmented address space; no arbitrary binaries.
+; Two cooperative ring-3 foreground tasks in distinct 512 KiB segments.
+; Trusted integer-only position-independent HBX applications; no paging.
 ATV_USER_CS equ 0x1B
 ATV_USER_DS equ 0x23
-ATV_USER_SIZE equ 0x100000
+ATV_USER_SIZE equ 0x80000
+ATV_TASK_FRAME equ 52
 ATV_USER_STACK equ ATV_USER_SIZE-16
 atv1_process_init:
         pushad
@@ -64,71 +65,177 @@ atv1_process_init:
         popad
         ret
 
-; Only bundled, position-independent G3 native applications are selectable.
+ ; RUN accepts a bundled demo or an HBFS HBX file. PAIR runs two files.
 atv1_run:
         call atv1_runtime_gate
         jc atv1_file_error
         mov edi, atv1_file1
         call atv1_name
         jc atv1_usage_error
-        mov [atv1_proc_args], esi
-        mov esi, atv1_file1
-        mov ebx, atv1_apps
-.find:
-        mov edi, [ebx]
-        test edi, edi
-        jz .unknown
-        call str_compare
-        je .launch
-        add ebx, 12
-        jmp .find
-.unknown:
-        mov esi, atv1_apps_text
-        jmp vga_print
-.launch:
         pushad
-        mov [atv1_shell_sp], esp
-        mov edi, PROGRAM_BASE
-        mov ecx, ATV_USER_SIZE/4
-        xor eax, eax
+        mov [atv1_proc_args],esi
+        call atv1_tasks_reset
+        mov esi,atv1_file1
+        call atv1_load_task
+        jc atv1_start_failed
+        jmp atv1_start_tasks
+
+atv1_pair:
+        call atv1_runtime_gate
+        jc atv1_file_error
+        mov edi,atv1_file1
+        call atv1_name
+        jc atv1_usage_error
+        mov edi,atv1_file2
+        call atv1_name
+        jc atv1_usage_error
+        cmp byte [esi],0
+        jne atv1_usage_error
+        pushad
+        mov [atv1_proc_args],esi
+        call atv1_tasks_reset
+        mov esi,atv1_file1
+        call atv1_load_task
+        jc atv1_start_failed
+        mov dword [atv1_slot],1
+        mov esi,atv1_file2
+        call atv1_load_task
+        jc atv1_start_failed
+        jmp atv1_start_tasks
+
+atv1_tasks_reset:
+        mov dword [atv1_slot],0
+        mov dword [atv1_task_ready],0
+        mov edi,PROGRAM_BASE
+        mov ecx,2*ATV_USER_SIZE/4
+        xor eax,eax
         rep stosd
-        mov edi, PROGRAM_BASE
-        mov esi, [ebx+4]
-        mov ecx, [ebx+8]
+        ret
+
+; Return base of current slot in EDX; no other register changed.
+atv1_slot_base:
+        mov edx,[atv1_slot]
+        shl edx,19
+        add edx,PROGRAM_BASE
+        ret
+
+atv1_load_task:
+        ; Resolve file first. Fall back only for the original bundled demos.
+        call atv1_find
+        jc .builtin
+        cmp byte [edi+DIRENT_TYPE],FTYPE_EXEC
+        jne .bad
+        cmp word [edi+DIRENT_FLAGS],0
+        jne .bad
+        mov ecx,[edi+DIRENT_SIZE]
+        cmp ecx,9
+        jb .bad
+        cmp ecx,65536
+        ja .bad
+        mov eax,ecx
+        add eax,4095
+        shr eax,12
+        cmp eax,[edi+DIRENT_BLOCK_COUNT]
+        jne .bad
+        call atv1_slot_base
+        mov edi,edx
+        call hbfs_read_file
+        jc .bad
+        cmp ecx,9
+        jb .bad
+        cmp ecx,65536
+        ja .bad
+        call atv1_slot_base
+        cmp dword [edx],0x31584248  ; HBX1: IA-32, entry offset zero
+        jne .bad
+        sub ecx,8
+        cmp [edx+4],ecx
+        jne .bad
+        lea esi,[edx+8]
+        mov edi,edx
         rep movsb
-        mov esi, [atv1_proc_args]
-        mov edi, atv1_args_copy
-        mov ecx, 80
+        jmp .register
+.builtin:
+        mov ebx,atv1_apps
+.find:
+        mov edi,[ebx]
+        test edi,edi
+        jz .bad
+        call str_compare
+        je .copy
+        add ebx,12
+        jmp .find
+.copy:
+        call atv1_slot_base
+        mov edi,edx
+        mov esi,[ebx+4]
+        mov ecx,[ebx+8]
+        rep movsb
+.register:
+        ; Context: pushad layout followed by the five-word privilege frame.
+        mov eax,[atv1_slot]
+        imul eax,ATV_TASK_FRAME
+        lea edi,[atv1_frames+eax]
+        xor eax,eax
+        mov ecx,ATV_TASK_FRAME/4
+        rep stosd
+        mov dword [edi-16],ATV_USER_CS
+        mov dword [edi-12],2
+        mov dword [edi-8],ATV_USER_STACK
+        mov dword [edi-4],ATV_USER_DS
+        mov eax,[atv1_slot]
+        imul eax,80
+        lea edi,[atv1_args_copy+eax]
+        mov esi,[atv1_proc_args]
+        mov ecx,80
 .args:
         lodsb
         stosb
-        test al, al
+        test al,al
         jz .ready
         loop .args
         mov byte [edi-1],0
 .ready:
         inc dword [atv1_pid]
+        mov eax,[atv1_slot]
+        bts dword [atv1_task_ready],eax
+        clc
+        ret
+.bad:
+        stc
+        ret
+
+atv1_start_failed:
+        call atv1_tasks_reset
+        popad
+        mov esi,atv1_apps_text
+        jmp vga_print
+
+atv1_start_tasks:
+        mov [atv1_shell_sp],esp
+        mov dword [atv1_slot],0
         mov dword [atv1_proc_active],1
-        ; Ring 3 cannot access kernel, DMA, framebuffer or I/O ports.
-        ; IF remains off; no timer or preemption in this bring-up.
-        push dword ATV_USER_DS
-        push dword ATV_USER_STACK
-        push dword 2
-        push dword ATV_USER_CS
-        push dword 0
-        mov ax, ATV_USER_DS
-        mov ds, ax
-        mov es, ax
-        mov fs, ax
-        mov gs, ax
-        xor eax,eax
-        xor ebx,ebx
-        xor ecx,ecx
-        xor edx,edx
-        xor esi,esi
-        xor edi,edi
-        xor ebp,ebp
-        iretd
+        mov esp,atv1_proc_stack_top
+        sub esp,ATV_TASK_FRAME
+        jmp atv1_resume
+
+; Set user descriptor bases, leaving kernel selectors flat.
+atv1_resume:
+        call atv1_slot_base
+        mov word [atv1_gdt+26],dx
+        mov word [atv1_gdt+34],dx
+        shr edx,16
+        mov byte [atv1_gdt+28],dl
+        mov byte [atv1_gdt+36],dl
+        mov byte [atv1_gdt+31],dh
+        mov byte [atv1_gdt+39],dh
+        mov esi,[atv1_slot]
+        imul esi,ATV_TASK_FRAME
+        add esi,atv1_frames
+        mov edi,esp
+        mov ecx,ATV_TASK_FRAME/4
+        rep movsd
+        jmp atv1_return_user
 
 ; Gate entry frame: pushad then flat kernel DS/ES. User pointers are offsets.
 atv1_int80:
@@ -174,8 +281,8 @@ atv1_int80:
 .print:
         cmp ebx,ATV_USER_SIZE
         jae .bad
-        mov esi,PROGRAM_BASE
-        add esi,ebx
+        call atv1_slot_base
+        lea esi,[edx+ebx]
         mov ecx,ATV_USER_SIZE
         sub ecx,ebx
         cmp ecx,1024
@@ -191,8 +298,11 @@ atv1_int80:
 .args:
         cmp ebx,ATV_USER_SIZE-80
         ja .bad
-        lea edi,[PROGRAM_BASE+ebx]
-        mov esi,atv1_args_copy
+        call atv1_slot_base
+        lea edi,[edx+ebx]
+        mov esi,[atv1_slot]
+        imul esi,80
+        add esi,atv1_args_copy
         xor ecx,ecx
 .copy:
         lodsb
@@ -209,7 +319,18 @@ atv1_int80:
         jmp .ret
 .yield:
         call atv1_usb_poll
-        jmp .ok
+        cmp dword [atv1_task_ready],3
+        jne .ok
+        mov dword [esp+28],0
+        mov edi,[atv1_slot]
+        imul edi,ATV_TASK_FRAME
+        add edi,atv1_frames
+        mov esi,esp
+        mov ecx,ATV_TASK_FRAME/4
+        rep movsd
+        xor dword [atv1_slot],1
+        inc dword [atv1_switches]
+        jmp atv1_resume
 .clear:
         call atv1_screen_reset
         jmp .ok
@@ -225,6 +346,7 @@ atv1_int80:
         xor eax,eax
 .ret:
         mov [esp+28],eax
+atv1_return_user:
         mov ax,ATV_USER_DS
         mov ds,ax
         mov es,ax
@@ -257,19 +379,29 @@ atv1_proc_fault_err:
         jmp atv1_fault
 
 atv1_process_end:
-        mov dword [atv1_proc_active],0
-        mov esp,[atv1_shell_sp]
-        ; Scrub entire previous user address space before returning to Lair.
-        mov edi,PROGRAM_BASE
+        call atv1_slot_base
+        mov edi,edx
         mov ecx,ATV_USER_SIZE/4
         xor eax,eax
         rep stosd
+        mov eax,[atv1_slot]
+        btr dword [atv1_task_ready],eax
         mov esi,atv1_exit_text
         call vga_print
         mov eax,[atv1_exit_code]
         call vga_print_hex
         mov al,10
         call vga_putchar
+        cmp dword [atv1_task_ready],0
+        je .done
+        xor dword [atv1_slot],1
+        inc dword [atv1_switches]
+        mov esp,atv1_proc_stack_top
+        sub esp,ATV_TASK_FRAME
+        jmp atv1_resume
+.done:
+        mov dword [atv1_proc_active],0
+        mov esp,[atv1_shell_sp]
         popad
         ret
 
@@ -278,8 +410,44 @@ atv1_ps:
         call vga_print
         mov eax,[atv1_pid]
         call vga_print_dec
+        mov esi,atv1_switch_text
+        call vga_print
+        mov eax,[atv1_switches]
+        call vga_print_dec
         mov al,10
         jmp vga_putchar
+
+; Seed known native HBX demo files into the current RAM HBFS directory.
+; No existing names are overwritten.
+atv1_mkapps:
+        call atv1_runtime_gate
+        jc atv1_file_error
+        mov ebx,atv1_hbx_files
+.next:
+        mov esi,[ebx]
+        test esi,esi
+        jz atv1_file_ok
+        call hbfs_load_root_dir
+        jc atv1_file_error
+        call hbfs_find_file
+        jnc .skip
+        mov edi,PROGRAM_BASE
+        mov dword [edi],0x31584248
+        mov ecx,[ebx+8]
+        mov [edi+4],ecx
+        add edi,8
+        mov esi,[ebx+4]
+        rep movsb
+        mov esi,[ebx]
+        mov edi,PROGRAM_BASE
+        mov ecx,[ebx+8]
+        add ecx,8
+        mov edx,FTYPE_EXEC
+        call hbfs_create_file
+        jc atv1_file_error
+.skip:
+        add ebx,12
+        jmp .next
 
 atv1_mouse:
         call atv1_usb_poll
@@ -341,8 +509,8 @@ atv1_poll_input:
 align 8
 atv1_gdt:
         dq 0,0x00CF9A000000FFFF,0x00CF92000000FFFF
-        ; Base 0x04400000, limit 0xFFFFF bytes (256 pages); DPL3.
-        dq 0x04C0FA40000000FF,0x04C0F240000000FF
+        ; Base 0x04400000, limit 0x7FFFF bytes (128 pages); DPL3.
+        dq 0x04C0FA400000007F,0x04C0F2400000007F
         dq 0x0000890000000067
 atv1_gdt_end:
 atv1_gdtr: dw atv1_gdt_end-atv1_gdt-1
@@ -354,7 +522,11 @@ atv1_proc_active: dd 0
 atv1_pid: dd 0
 atv1_exit_code: dd 0
 atv1_proc_args: dd 0
-atv1_args_copy: times 80 db 0
+atv1_args_copy: times 160 db 0
+atv1_slot: dd 0
+atv1_task_ready: dd 0
+atv1_switches: dd 0
+atv1_frames: times 2*ATV_TASK_FRAME db 0
 atv1_mouse_x: dd 0
 atv1_mouse_y: dd 0
 atv1_mouse_buttons: dd 0
@@ -371,10 +543,11 @@ atv1_app_hello: db "hello",0
 atv1_app_args: db "args",0
 atv1_app_fault: db "fault",0
 atv1_app_probe: db "probe",0
-atv1_apps_text: db "run hello | args TEXT | probe | fault",10,0
+atv1_apps_text: db "Invalid or missing HBX; run hello | args TEXT | probe | fault",10,0
 atv1_fault_text: db "User process fault - recovered",10,0
 atv1_exit_text: db "Process exit: 0x",0
-atv1_ps_text: db "Lair: foreground only; last PID ",0
+atv1_ps_text: db "Lair: last PID ",0
+atv1_switch_text: db " switches: ",0
 atv1_mouse_text: db "Mouse x,y: ",0
 atv1_buttons_text: db " buttons: ",0
 
@@ -429,3 +602,38 @@ atv1_probe_start:
         ud2
 .msg: db "Pointer bounds and forbidden syscall verified",10,0
 atv1_probe_end:
+
+atv1_hbx_files:
+        dd atv1_hbx_hello,atv1_hello_start,atv1_hello_end-atv1_hello_start
+        dd atv1_hbx_args,atv1_args_start,atv1_args_end-atv1_args_start
+        dd atv1_hbx_fault,atv1_fault_start,atv1_fault_end-atv1_fault_start
+        dd atv1_hbx_a,atv1_task_a,atv1_task_a_end-atv1_task_a
+        dd atv1_hbx_b,atv1_task_b,atv1_task_b_end-atv1_task_b
+        dd 0,0,0
+atv1_hbx_hello: db "hello.hbx",0
+atv1_hbx_args: db "args.hbx",0
+atv1_hbx_fault: db "fault.hbx",0
+atv1_hbx_a: db "taska.hbx",0
+atv1_hbx_b: db "taskb.hbx",0
+; Both tasks mutate a private counter at the same segment offset, then yield.
+%macro ATV_TASK 3
+%1:
+        mov dword [.counter-%1],3
+.loop:
+        mov eax,SYS_PRINT
+        mov ebx,.msg-%1
+        int 0x80
+        mov eax,SYS_YIELD
+        int 0x80
+        dec dword [.counter-%1]
+        jnz .loop
+        mov eax,SYS_EXIT
+        xor ebx,ebx
+        int 0x80
+        ud2
+.counter: dd 0
+.msg: db %2,10,0
+%3:
+%endmacro
+ATV_TASK atv1_task_a,"Task A",atv1_task_a_end
+ATV_TASK atv1_task_b,"Task B",atv1_task_b_end

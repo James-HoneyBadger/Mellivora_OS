@@ -290,6 +290,8 @@ atv1_commands:
         dd atv1_run_name, atv1_run
         dd atv1_ps_name, atv1_ps
         dd atv1_mouse_name, atv1_mouse
+        dd atv1_pair_name, atv1_pair
+        dd atv1_mkapps_name, atv1_mkapps
 %endif
         dd 0,0
 atv1_presets: dd atv1_help_name, atv1_mem_name, atv1_ls_name, atv1_pwd_name
@@ -319,7 +321,9 @@ atv1_ver_name: db "ver",0
 atv1_run_name: db "run",0
 atv1_ps_name: db "ps",0
 atv1_mouse_name: db "mouse",0
-atv1_help_text: db "HELP MEM LS PWD CD ECHO CLEAR",10,"SYSINFO VER DF STAT name",10,"MKDIR name | TOUCH name | WRITE name text",10,"CAT name | CP source dest | RM name",10,"RUN hello | args TEXT | probe | fault",10,"PS MOUSE | RAM ONLY; NO INSTALL",10,0
+atv1_pair_name: db "pair",0
+atv1_mkapps_name: db "mkapps",0
+atv1_help_text: db "HELP MEM LS PWD CD ECHO CLEAR",10,"SYSINFO VER DF STAT name",10,"MKDIR name | TOUCH name | WRITE name text",10,"CAT name | CP source dest | RM name",10,"RUN hello | args TEXT | probe | fault",10,"MKAPPS | RUN name.hbx | PAIR a.hbx b.hbx",10,"PS MOUSE | RAM ONLY; NO INSTALL",10,0
 %else
 atv1_help_text: db "HELP MEM LS PWD CD ECHO CLEAR",10,"RAM ONLY; NO INSTALL OR RUN",10,0
 %endif
