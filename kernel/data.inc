@@ -868,13 +868,7 @@ msg_printq_status_cancelled: db " cancelled", 0
 
 bss_start:
 
-vga_cursor_x:   resd 1
-vga_cursor_y:   resd 1
-vga_color:      resb 1
-default_color:  resb 1
-prog_saved_color:   resb 1      ; default_color when a foreground program started
-prog_color_saved:   resb 1      ; 1 while prog_saved_color is waiting to be restored
-prog_color_persist: resb 1      ; set by SYS_SETCOLOR with SETCOLOR_PERSIST
+%include "kernel/data_vga_state.inc"
 
 tick_count:     resd 1
 total_free_pages: resd 1
@@ -1039,13 +1033,7 @@ shell_cursor_x:  resd 1          ; where the shell last left the cursor
 shell_cursor_y:  resd 1          ; (see shell_repaint_if_stale)
 
 ; RTC time fields
-rtc_sec:        resb 1
-rtc_min:        resb 1
-rtc_hour:       resb 1
-rtc_day:        resb 1
-rtc_month:      resb 1
-rtc_year:       resb 1
-rtc_century:    resb 1
+%include "kernel/data_rtc_state.inc"
 
 ; Ctrl+C flag
 ctrl_c_flag:    resb 1
@@ -1063,11 +1051,7 @@ nice_priority:    resd 1           ; v4.0: Priority for next spawned task
 tss_struct:     resb 104
 
 ; Global (shell) file descriptor table (8 fds * 32 bytes)
-fd_table:       resb FD_MAX * FD_ENTRY_SIZE
-; Shell private fd table snapshot (saved/restored on shell↔task context switches)
-shell_fd_table: resb FD_MAX * FD_ENTRY_SIZE
-; Shell snapshot of the VFS virtual-fd table (same lifetime as shell_fd_table)
-shell_vfd_table: resb FD_PAGE_VFD_BYTES
+%include "kernel/data_fd_state.inc"
 ; Physical address of the sigreturn trampoline page (set by sigreturn_trampoline_init)
 sigreturn_trampoline_phys: resd 1
 
