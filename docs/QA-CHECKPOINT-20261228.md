@@ -10,3 +10,5 @@ Source-only reconstruction of the Acer vfstat-reviewed candidate, based on v16.0
 Rebuild and rerun strict qualification against this Git checkpoint before integration. Stable v16.0.1 is unchanged.
 
 Imported source whitespace normalized; no intended behavioral change.
+
+Qualification follow-up: restore the original candidate composition-test helper omitted from source reconstruction. No kernel or runtime source changes.
