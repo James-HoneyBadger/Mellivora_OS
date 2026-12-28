@@ -1,7 +1,7 @@
 # Shell and user experience (normative)
 
 **Scope:** HB Lair is the primary interface of Mellivora 16. The desktop
-experiment was retired on December 15, 2026. This shell has 133 built-ins.
+experiment was retired on December 15, 2026. This shell has 134 built-ins.
 The desktop-specific original spec is preserved under Experiment/Burrows.
 
 ## 1. The user's model
@@ -53,12 +53,16 @@ A **type** is identified by an extension, a MIME-like content type or both; a
 
 ## 4. Clipboard and graphics
 
-Retain the clipboard ABI and standalone framebuffer modes. No window manager,
-drag-and-drop service, notification queue or graphical file picker is required.
+Retain the clipboard ABI and standalone framebuffer modes. HB Prism adds an
+opt-in local windowing session launched only by `startprism`; see
+[PRISM.md](PRISM.md). No desktop shell, drag-and-drop service, notification
+queue or graphical file picker is required.
 
 ## 5. Windows and the desktop
 
-Retired; preserved in Experiment/Burrows.
+The Burrows desktop is retired and preserved in Experiment/Burrows. HB Prism
+is a separate, lightweight, explicitly launched local windowing session, not a
+desktop shell; it is never auto-started and exits back to HB Lair.
 
 ## 6. Notifications
 
@@ -70,6 +74,8 @@ slot is reserved and returns unsupported.
 Qualify shell path parsing, user/session isolation, associations, program
 execution, clipboard, graphics mode entry/exit and fault containment. The
 desktop-only ABI slots must not start a desktop or allocate compositing surfaces.
+HB Prism is qualified through its own ABI and lifecycle cases; entering Prism
+requires `startprism`.
 
 ## 8. As built (the gap)
 
@@ -81,6 +87,7 @@ desktop-only ABI slots must not start a desktop or allocate compositing surfaces
 | Drag and drop | None |
 | Clipboard | Text and bitmap, no format listener, no cross-session rule |
 | Workspaces | Retired |
+| HB Prism | Opt-in local windowing session via `startprism`; one 32-bpp session, four kernel-backed windows, fill/text/pointer, safe exit to HB Lair; no client input routing, move/resize or z-order yet (v1 foundation) |
 | Notifications | Desktop queue retired |
 | Themes | Named colour sets, working |
 | Accessibility, DPI | None |

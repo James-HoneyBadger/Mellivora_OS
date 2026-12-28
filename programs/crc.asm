@@ -221,7 +221,7 @@ msg_crc32:  db "CRC-32: 0x", 0
 msg_bytes:  db "Bytes:  ", 0
 
 filename:       times 256 db 0
-arg_buf:        times 256 db 0
+arg_buf:        times 512 db 0
 file_len:       dd 0
 crc32_val:      dd 0
 crc16_val:      dw 0

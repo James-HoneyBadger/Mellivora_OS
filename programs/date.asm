@@ -221,4 +221,4 @@ date_buf:   times 16 db 0
 set_hour:   db 0
 set_min:    db 0
 set_sec:    db 0
-arg_buf:    times 256 db 0
+arg_buf:    times 512 db 0

@@ -270,26 +270,45 @@ int isatty(int fd)
     return mv_syscall(SYS_ISATTY, (u32)fd, 0, 0, 0, 0) == 1;
 }
 
+/* Stable kernel wire ABI. Never pass the larger C structure directly. */
+struct mv_stat_wire { u32 size, type, mtime; };
+_Static_assert(sizeof(struct mv_stat_wire) == 12, "stat wire ABI");
+
+static void stat_from_wire(struct stat *out, const struct mv_stat_wire *in)
+{
+    out->st_size = in->size;
+    out->st_type = in->type;
+    out->st_mtime = in->mtime;
+    switch (in->type) {
+    case MV_FT_DIR: out->st_mode = S_IFDIR; break;
+    case MV_FT_LINK: out->st_mode = S_IFLNK; break;
+    case MV_FT_TEXT: case MV_FT_EXEC: case MV_FT_BATCH:
+        out->st_mode = S_IFREG; break;
+    default: out->st_mode = 0; break;
+    }
+}
+
 int stat(const char *path, struct stat *buf)
 {
-    i32 r = mv_syscall(SYS_STAT, (u32)path, (u32)buf, 0, 0, 0);
+    struct mv_stat_wire wire;
+    if (!path || !buf) { errno = EFAULT; return -1; }
+    i32 r = mv_syscall(SYS_STAT, (u32)path, (u32)&wire, 0, 0, 0);
     if (r < 0) {
         __errno_from_kernel();
-        if (errno == 0) {
-            errno = ENOENT;
-        }
+        if (errno == 0) errno = ENOENT;
         return -1;
     }
+    stat_from_wire(buf, &wire);
     return 0;
 }
 
 int fstat(int fd, struct stat *buf)
 {
-    i32 r = mv_syscall(SYS_FSTAT, (u32)fd, (u32)buf, 0, 0, 0);
-    if (r < 0) {
-        errno = EBADF;
-        return -1;
-    }
+    struct mv_stat_wire wire;
+    if (!buf) { errno = EFAULT; return -1; }
+    i32 r = mv_syscall(SYS_FSTAT, (u32)fd, (u32)&wire, 0, 0, 0);
+    if (r < 0) { errno = EBADF; return -1; }
+    stat_from_wire(buf, &wire);
     return 0;
 }
 

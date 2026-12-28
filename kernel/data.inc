@@ -105,11 +105,11 @@ banner_str:
         db 0xC9                                             ; ╔
         times 78 db 0xCD                                   ; ══...══
         db 0xBB                                             ; ╗
-        db 0xBA, "      Mellivora OS  v16.0.1          Honey Badger Operating System           ", " ", 0xBA
+        db 0xBA, "      Mellivora OS  v16.5.0          Honey Badger Operating System           ", " ", 0xBA
         db 0xCC                                             ; ╠
         times 78 db 0xCD                                   ; ══...══
         db 0xB9                                             ; ╣
-        db 0xBA, " HBFS v3/4 ", 0xF9, "  210 syscalls  ", 0xF9, "  VFS Layer  ", 0xF9, "  Text shell    ", 0xF9, "  Ring 3         ", " ", 0xBA
+        db 0xBA, " HBFS v3/4 ", 0xF9, "  211 syscalls  ", 0xF9, "  VFS Layer  ", 0xF9, "  Text shell    ", 0xF9, "  Ring 3         ", " ", 0xBA
         db 0xC8                                             ; ╚
         times 78 db 0xCD                                   ; ══...══
         db 0xBC, 0                                        ; ╝\0
@@ -127,10 +127,10 @@ msg_boot_suf:   db "s", 0x0A, 0
 msg_boot_ok:    db "MELLIVORA_BOOT_OK", 0x0A, 0
 
 version_text:
-        db "Mellivora OS v16.0.1 - HBFS v3/v4, 210 Syscalls, VFS, Paging, Fork, IPv6", 0x0A
+        db "Mellivora OS v16.5.0 - HBFS v3/v4, 211 Syscalls, VFS, Paging, Fork, IPv6", 0x0A
         db "  Kernel:        Mellivora (32-bit protected mode, ring 0/3)", 0x0A
         db "  Init System:   Ratel (hardware & subsystem initialization)", 0x0A
-        db "  Shell:         HB Lair v16.0 (Honey Badger Lair)", 0x0A
+        db "  Shell:         HB Lair v16.5 (Honey Badger Lair)", 0x0A
         db "  Utilities:     HBU (Honey Badger Utilities)", 0x0A
         db "  Address Space: 4 GB flat memory model", 0x0A
         db "  Disk:          ATA PIO + Bus Master DMA + AHCI SATA, LBA48 (up to 128 PB)", 0x0A
@@ -151,8 +151,8 @@ version_text:
         db "  Audio:         Sound Blaster 16 (ISA DMA) + AC'97 (PCI DMA)", 0x0A
         db "  PCI:           Bus enumeration (buses 0-7, 64-entry table)", 0x0A
         db "  VirtIO:        virtio-blk (block) + virtio-net (network)", 0x0A
-        db "  Syscalls:      INT 0x80 (210 syscalls)", 0x0A
-        db "  Interface:     text shell; standalone graphics", 0x0A
+        db "  Syscalls:      INT 0x80 (211 syscalls)", 0x0A
+        db "  Interface:     text shell; standalone graphics; opt-in HB Prism", 0x0A
         db "  Scheduler:     Priority-based preemptive (128 tasks, 4 levels)", 0x0A
         db "  Signals:       POSIX-style (INT/KILL/TERM/TSTP/CONT/USR1/USR2)", 0x0A
         db "  Line Editor:   Tab completion, history, Ctrl+A/E/U/W/K/L/C", 0x0A
@@ -271,6 +271,11 @@ cmd_size_str:   db "size", 0
 cmd_strings_str: db "strings", 0
 cmd_mouse_str:  db "mouse", 0
 cmd_gfx_str:    db "gfx", 0
+cmd_startprism_str: db "startprism", 0
+prism_prog_cmd: db "prism", 0
+msg_startprism_usage: db "usage: startprism", 0x0A, 0
+msg_startprism_busy: db "startprism: a Prism session is already active", 0x0A, 0
+msg_startprism_fail: db "startprism: the bundled prism program could not be launched", 0x0A, 0
 cmd_ping_str:   db "ping", 0
 cmd_ifconfig_str: db "ifconfig", 0
 cmd_ssh_str:    db "ssh", 0

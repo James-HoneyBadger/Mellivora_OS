@@ -1,517 +1,438 @@
-; tar.asm - Simple tape archive utility for Mellivora OS
-; Format: HBTAR archive (custom flat binary archive)
-;   Header:  magic[8] + entry_count[4]
-;   Entry:   name[256] + size[4] + data[size]
-; Usage:
-;   tar c archive.tar file1 [file2 ...]   -- create archive
-;   tar x archive.tar                     -- extract files
-;   tar t archive.tar                     -- list contents
+; tar.asm - Mellivora HBTAR flat archive utility (not POSIX tar).
+; HBTAR1.0: magic[8], count[4], then name[256], size[4], data[size].
+; Flat member names only; extraction refuses existing destinations.
 %include "syscalls.inc"
-
-MAGIC_LEN       equ 8
-HDR_SIZE        equ 12          ; magic(8) + count(4)
+HDR_SIZE        equ 12
 ENTRY_NAME_LEN  equ 256
-ENTRY_HDR_SIZE  equ 260         ; name(256) + size(4)
+ENTRY_HDR_SIZE  equ 260
 MAX_FILES       equ 8
-MAX_FILE_SIZE   equ 65536       ; 64 KB per file
-MAX_ARCHIVE     equ (HDR_SIZE + MAX_FILES * (ENTRY_HDR_SIZE + MAX_FILE_SIZE))
+MAX_FILE_SIZE   equ 65536
+MAX_ARCHIVE     equ HDR_SIZE + MAX_FILES * (ENTRY_HDR_SIZE + MAX_FILE_SIZE)
 
 start:
         mov eax, SYS_GETARGS
         mov ebx, arg_buf
         int 0x80
-
-        lea esi, [arg_buf]
-        call skip_self          ; skip argv[0]
-        call next_arg           ; get command char
         test eax, eax
-        jz .usage
+        jle usage
+        mov esi, arg_buf
+        call mv_next_arg
+        jc usage
+        test eax, eax
+        jz usage
+        cmp byte [eax], '-'
+        jne .op
+        inc eax
+.op:
+        cmp byte [eax], 0
+        je usage
+        cmp byte [eax+1], 0
+        jne usage
+        mov al, [eax]
+        cmp al, 'c'
+        je .save_op
+        cmp al, 'x'
+        je .save_op
+        cmp al, 't'
+        jne usage
+.save_op:
+        mov [operation], al
+        call mv_next_arg
+        jc usage
+        test eax, eax
+        jz usage
+        mov edi, archive_name
+        call copy_name
+        jc usage
+        cmp byte [operation], 'c'
+        je create_archive
+        call mv_next_arg
+        jc usage
+        test eax, eax
+        jnz usage
+        jmp read_archive
 
-        mov cl, [eax]
-        cmp cl, 'c'
-        je .do_create
-        cmp cl, 'x'
-        je .do_extract
-        cmp cl, 't'
-        je .do_list
-        ; also allow -c/-x/-t
-        cmp cl, '-'
-        jne .usage
-        mov cl, [eax + 1]
-        cmp cl, 'c'
-        je .do_create
-        cmp cl, 'x'
-        je .do_extract
-        cmp cl, 't'
-        je .do_list
-
-.usage:
-        mov eax, SYS_PRINT
+usage:
         mov ebx, usage_str
+        jmp fail
+read_error:
+        mov ebx, err_read
+        jmp fail
+corrupt:
+        mov ebx, err_corrupt
+        jmp fail
+write_error:
+        mov ebx, err_write
+        jmp fail
+member_error:
+        mov ebx, err_member
+        jmp fail
+exists_error:
+        mov ebx, err_exists
+        jmp fail
+fail:
+        mov eax, SYS_PRINT
         int 0x80
         mov eax, SYS_EXIT
         mov ebx, 1
         int 0x80
-
-.do_create:
-        call next_arg
-        test eax, eax
-        jz .usage
-        ; save archive name
-        push eax
-        lea edi, [archive_name]
-        mov [esi_save], esi
-        mov esi, eax
-.cp_arc:
-        lodsb
-        stosb
-        test al, al
-        jnz .cp_arc
-        mov esi, [esi_save]
-        pop eax
-        call create_archive
-        jmp .done
-
-.do_extract:
-        call next_arg
-        test eax, eax
-        jz .usage
-        lea edi, [archive_name]
-        push esi
-        mov esi, eax
-.cp_arc2: lodsb
-stosb
-test al, al
-jnz .cp_arc2
-        pop esi
-        call extract_archive
-        jmp .done
-
-.do_list:
-        call next_arg
-        test eax, eax
-        jz .usage
-        lea edi, [archive_name]
-        push esi
-        mov esi, eax
-.cp_arc3: lodsb
-stosb
-test al, al
-jnz .cp_arc3
-        pop esi
-        call list_archive
-        jmp .done
-
-.done:
+success:
         mov eax, SYS_EXIT
         xor ebx, ebx
         int 0x80
 
-;-----------------------------------------------
-; create_archive - read files from args, write archive
-create_archive:
-        pushad
-        ; Build archive in archive_buf
-        lea edi, [archive_buf]
-        ; Write magic
-        lea esi, [magic_str]
-        mov ecx, MAGIC_LEN
-        rep movsb
-        ; Skip count for now (fill in later)
-        mov [edi], dword 0
-        add edi, 4
-        mov dword [entry_count], 0
-
-.ca_next_file:
-        call next_arg
-        test eax, eax
-        jz .ca_flush
-
-        ; Save filename
+; Copy a nonempty token into a 256-byte name, without truncation.
+copy_name:
         push esi
+        push ecx
         mov esi, eax
-        lea edi, [entry_name_buf]
-.ca_fn_cp:
+        xor ecx, ecx
+.loop:
+        mov al, [esi+ecx]
+        test al, al
+        jz .end
+        cmp ecx, 255
+        jae .bad
+        mov [edi+ecx], al
+        inc ecx
+        jmp .loop
+.end:
+        test ecx, ecx
+        jz .bad
+        mov byte [edi+ecx], 0
+        clc
+        jmp .return
+.bad:
+        stc
+.return:
+        pop ecx
+        pop esi
+        ret
+
+; Validate flat, terminated archive member names. No traversal, absolute paths,
+; control characters or backslash separators. EBX=name, CF=1 invalid.
+member_valid:
+        push eax
+        push ecx
+        xor ecx, ecx
+.loop:
+        cmp ecx, ENTRY_NAME_LEN
+        jae .bad
+        mov al, [ebx+ecx]
+        test al, al
+        jz .end
+        cmp al, 32
+        jb .bad
+        cmp al, 127
+        je .bad
+        cmp al, '/'
+        je .bad
+        cmp al, 92
+        je .bad
+        inc ecx
+        jmp .loop
+.end:
+        test ecx, ecx
+        jz .bad
+        cmp byte [ebx], '.'
+        jne .ok
+        cmp ecx, 1
+        je .bad
+        cmp ecx, 2
+        jne .ok
+        cmp byte [ebx+1], '.'
+        je .bad
+.ok:
+        clc
+        jmp .return
+.bad:
+        stc
+.return:
+        pop ecx
+        pop eax
+        ret
+
+; Read up to EDX bytes using descriptor reads. EBX=path, ECX=buffer.
+; Caller supplies limit+1 and rejects oversize. EAX=bytes or -1.
+read_bounded:
+        pushad
+        mov [rb_dest], ecx
+        mov [rb_limit], edx
+        mov dword [rb_count], 0
+        mov eax, SYS_OPEN
+        xor ecx, ecx             ; O_RDONLY
+        int 0x80
+        test eax, eax
+        js .error
+        mov [rb_fd], eax
+.loop:
+        mov edx, [rb_limit]
+        sub edx, [rb_count]
+        jz .close_ok
+        mov ecx, [rb_dest]
+        add ecx, [rb_count]
+        mov ebx, [rb_fd]
+        mov eax, SYS_READ
+        int 0x80
+        test eax, eax
+        js .close_error
+        jz .close_ok
+        add [rb_count], eax
+        mov eax, [rb_count]
+        cmp eax, [rb_limit]
+        ja .close_error
+        jmp .loop
+.close_ok:
+        mov eax, SYS_CLOSE
+        mov ebx, [rb_fd]
+        int 0x80
+        mov eax, [rb_count]
+        mov [esp+28], eax
+        popad
+        ret
+.close_error:
+        mov eax, SYS_CLOSE
+        mov ebx, [rb_fd]
+        int 0x80
+.error:
+        mov dword [esp+28], -1
+        popad
+        ret
+
+create_archive:
+        mov dword [archive_buf], 0x41544248   ; H B T A
+        mov dword [archive_buf+4], 0x302e3152 ; R 1 . 0
+        mov dword [entry_count], 0
+        mov dword [write_cursor], archive_buf+HDR_SIZE
+.next:
+        call mv_next_arg
+        jc usage
+        test eax, eax
+        jz .finish
+        cmp dword [entry_count], MAX_FILES
+        jae member_error
+        mov edi, entry_name_buf
+        call copy_name
+        jc member_error
+        mov ebx, entry_name_buf
+        call member_valid
+        jc member_error
+        mov ecx, file_io_buf
+        mov edx, MAX_FILE_SIZE+1
+        call read_bounded
+        test eax, eax
+        js read_error
+        cmp eax, MAX_FILE_SIZE
+        ja member_error
+        mov [file_io_size], eax
+        push esi
+        mov edi, [write_cursor]
+        mov ecx, ENTRY_NAME_LEN
+        xor eax, eax
+        rep stosb
+        sub edi, ENTRY_NAME_LEN
+        mov esi, entry_name_buf
+.copy:
         lodsb
         stosb
         test al, al
-        jnz .ca_fn_cp
-        pop esi
-
-        ; Read file
-        mov eax, SYS_FREAD
-        lea ebx, [entry_name_buf]
-        lea ecx, [file_io_buf]
-        mov edx, MAX_FILE_SIZE
-        int 0x80
-        test eax, eax
-        js .ca_skip_file    ; skip unreadable files
-
-        mov [file_io_size], eax
-
-        ; Check archive space
-        lea ecx, [archive_buf]
-        mov edx, edi
-        sub edx, ecx
-        add edx, ENTRY_HDR_SIZE
-        add edx, [file_io_size]
-        cmp edx, MAX_ARCHIVE
-        jge .ca_full
-
-        ; Write entry header: name (256 bytes padded)
-        ; Get current edi (points to next write position in archive_buf)
-        push eax
-        lea esi, [entry_name_buf]
-        mov ecx, ENTRY_NAME_LEN
-.ca_name_cp:
-        cmp ecx, 0
-        je .ca_name_done
-        mov al, [esi]
-        stosb
-        test al, al
-        jnz .ca_name_inc
-        ; Pad rest with zeros
-        dec ecx
-.ca_pad: stosb
-dec ecx
-jns .ca_pad
-        jmp .ca_name_done
-.ca_name_inc:
-        inc esi
-        dec ecx
-        jmp .ca_name_cp
-.ca_name_done:
-        pop eax
-
-        ; Write size (4 bytes)
+        jnz .copy
+        mov edi, [write_cursor]
+        add edi, ENTRY_NAME_LEN
         mov eax, [file_io_size]
         stosd
-
-        ; Write data
-        lea esi, [file_io_buf]
-        mov ecx, [file_io_size]
+        mov ecx, eax
+        mov esi, file_io_buf
         rep movsb
-
+        mov [write_cursor], edi
+        pop esi
         inc dword [entry_count]
-        jmp .ca_next_file
-
-.ca_skip_file:
-        mov eax, SYS_PRINT
-        lea ebx, [entry_name_buf]
-        int 0x80
-        mov eax, SYS_PRINT
-        mov ebx, err_skip
-        int 0x80
-        jmp .ca_next_file
-
-.ca_full:
-        mov eax, SYS_PRINT
-        mov ebx, err_full
-        int 0x80
-        jmp .ca_flush
-
-.ca_flush:
-        ; Patch entry count into header
+        jmp .next
+.finish:
+        cmp dword [entry_count], 0
+        je usage
         mov eax, [entry_count]
-        mov [archive_buf + MAGIC_LEN], eax
-
-        ; Compute total archive size
-        lea ecx, [archive_buf]
-        sub edi, ecx
-        mov edx, edi    ; total bytes
-
-        ; Write archive file
+        mov [archive_buf+8], eax
+        mov edx, [write_cursor]
+        sub edx, archive_buf
         mov eax, SYS_FWRITE
-        lea ebx, [archive_name]
-        lea ecx, [archive_buf]
-        mov esi, 0              ; type = binary (text)
+        mov ebx, archive_name
+        mov ecx, archive_buf
+        mov esi, FTYPE_TEXT
         int 0x80
         test eax, eax
-        js .ca_write_err
-
-        ; Print success
+        js write_error
         mov eax, SYS_PRINT
         mov ebx, msg_created
         int 0x80
-        mov eax, [entry_count]
-        call print_dec
-        mov eax, SYS_PRINT
-        mov ebx, msg_files
-        int 0x80
-        popad
-        ret
+        jmp print_count
 
-.ca_write_err:
-        mov eax, SYS_PRINT
-        mov ebx, err_write
-        int 0x80
-        popad
-        ret
+read_archive:
+        mov ebx, archive_name
+        mov ecx, archive_buf
+        mov edx, MAX_ARCHIVE+1
+        call read_bounded
+        test eax, eax
+        js read_error
+        cmp eax, HDR_SIZE
+        jb corrupt
+        cmp eax, MAX_ARCHIVE
+        ja corrupt
+        add eax, archive_buf
+        mov [archive_end], eax
+        cmp dword [archive_buf], 0x41544248
+        jne corrupt
+        cmp dword [archive_buf+4], 0x302e3152
+        jne corrupt
+        mov eax, [archive_buf+8]
+        cmp eax, MAX_FILES
+        ja corrupt
+        mov [entry_count], eax
+        mov esi, archive_buf+HDR_SIZE
+        xor ecx, ecx
+.validate:
+        cmp ecx, [entry_count]
+        jae .validated
+        mov edx, [archive_end]
+        sub edx, esi
+        jc corrupt
+        cmp edx, ENTRY_HDR_SIZE
+        jb corrupt
+        mov ebx, esi
+        call member_valid
+        jc corrupt
+        mov eax, [esi+ENTRY_NAME_LEN]
+        cmp eax, MAX_FILE_SIZE
+        ja corrupt
+        add eax, ENTRY_HDR_SIZE
+        cmp eax, edx
+        ja corrupt
+        mov [entry_ptrs+ecx*4], esi
+        add esi, eax
+        inc ecx
+        jmp .validate
+.validated:
+        cmp esi, [archive_end]
+        jne corrupt
+        cmp byte [operation], 't'
+        je list_archive
 
-;-----------------------------------------------
-; extract_archive - read archive, write files
+; Preflight all names before extracting. Refuse existing files and duplicate
+; archive entries; a later I/O failure is reported, not treated as success.
 extract_archive:
-        pushad
-        ; Read archive
-        mov eax, SYS_FREAD
-        lea ebx, [archive_name]
-        lea ecx, [archive_buf]
+        mov dword [index], 0
+.preflight:
+        mov eax, [index]
+        cmp eax, [entry_count]
+        jae .write_begin
+        mov ebx, [entry_ptrs+eax*4]
+        xor ecx, ecx
+        mov eax, SYS_STAT
+        int 0x80
+        cmp eax, -1
+        jne exists_error
+        xor edx, edx
+.duplicate:
+        cmp edx, [index]
+        jae .next_check
+        mov eax, [index]
+        mov esi, [entry_ptrs+eax*4]
+        mov edi, [entry_ptrs+edx*4]
+.compare:
+        lodsb
+        cmp al, [edi]
+        jne .different
+        inc edi
+        test al, al
+        jz corrupt
+        jmp .compare
+.different:
+        inc edx
+        jmp .duplicate
+.next_check:
+        inc dword [index]
+        jmp .preflight
+.write_begin:
+        mov dword [index], 0
+.write:
+        mov eax, [index]
+        cmp eax, [entry_count]
+        jae .done
+        mov ebx, [entry_ptrs+eax*4]
+        lea ecx, [ebx+ENTRY_HDR_SIZE]
+        mov edx, [ebx+ENTRY_NAME_LEN]
+        mov eax, SYS_FWRITE
+        mov esi, FTYPE_TEXT
         int 0x80
         test eax, eax
-        js .ex_read_err
-        mov [archive_size], eax
-
-        ; Check magic
-        lea esi, [archive_buf]
-        lea edi, [magic_str]
-        mov ecx, MAGIC_LEN
-        repe cmpsb
-        jne .ex_bad_magic
-
-        ; Read entry count
-        lodsd
-        mov [entry_count], eax
-        mov [extract_count], dword 0
-
-        ; esi now points to first entry
-.ex_loop:
-        mov eax, [extract_count]
-        cmp eax, [entry_count]
-        jge .ex_done
-
-        ; Read entry name (256 bytes)
-        lea edi, [entry_name_buf]
-        mov ecx, ENTRY_NAME_LEN
-        rep movsb
-
-        ; Read entry size
-        lodsd
-        mov [file_io_size], eax
-
-        ; Bounds check
-        lea ecx, [archive_buf]
-        mov edx, esi
-        sub edx, ecx
-        add edx, eax
-        cmp edx, [archive_size]
-        jg .ex_corrupt
-
-        ; Print extracting message
-        push eax
-        mov eax, SYS_PRINT
-        mov ebx, msg_extract
-        int 0x80
-        lea ebx, [entry_name_buf]
-        mov eax, SYS_PRINT
-        int 0x80
-        mov eax, SYS_PUTCHAR
-        mov ebx, 0x0A
-        int 0x80
-        pop eax
-
-        ; Copy file data to file_io_buf
-        push esi
-        mov ecx, [file_io_size]
-        lea edi, [file_io_buf]
-        rep movsb
-        pop esi
-        add esi, [file_io_size]
-
-        ; Write extracted file
-        push esi
-        mov eax, SYS_FWRITE
-        lea ebx, [entry_name_buf]
-        lea ecx, [file_io_buf]
-        mov edx, [file_io_size]
-        mov esi, 0
-        int 0x80
-        pop esi
-
-        inc dword [extract_count]
-        jmp .ex_loop
-
-.ex_done:
+        js write_error
+        inc dword [index]
+        jmp .write
+.done:
         mov eax, SYS_PRINT
         mov ebx, msg_extracted
         int 0x80
-        mov eax, [extract_count]
-        call print_dec
-        mov eax, SYS_PRINT
-        mov ebx, msg_files
-        int 0x80
-        popad
-        ret
+        jmp print_count
 
-.ex_read_err:
-        mov eax, SYS_PRINT
-        mov ebx, err_read
-        int 0x80
-        popad
-        ret
-
-.ex_bad_magic:
-        mov eax, SYS_PRINT
-        mov ebx, err_magic
-        int 0x80
-        popad
-        ret
-
-.ex_corrupt:
-        mov eax, SYS_PRINT
-        mov ebx, err_corrupt
-        int 0x80
-        popad
-        ret
-
-;-----------------------------------------------
-; list_archive - list files in archive
 list_archive:
-        pushad
-        mov eax, SYS_FREAD
-        lea ebx, [archive_name]
-        lea ecx, [archive_buf]
-        int 0x80
-        test eax, eax
-        js .la_read_err
-
-        lea esi, [archive_buf]
-        lea edi, [magic_str]
-        mov ecx, MAGIC_LEN
-        repe cmpsb
-        jne .la_bad_magic
-
-        lodsd
-        mov [entry_count], eax
-
-        ; Print header
         mov eax, SYS_PRINT
         mov ebx, list_hdr
         int 0x80
-
-        xor ecx, ecx    ; file index
-.la_loop:
-        cmp ecx, [entry_count]
-        jge .la_done
-        push ecx
-
-        ; Read name
-        lea edi, [entry_name_buf]
-        push esi
-        mov ecx, ENTRY_NAME_LEN
-        rep movsb
-        pop esi
-        add esi, ENTRY_NAME_LEN
-
-        ; Read size
-        lodsd
-        push eax
-
-        ; Print: "  filename  (size bytes)"
-        mov eax, SYS_PRINT
-        mov ebx, msg_list_indent
-        int 0x80
-        lea ebx, [entry_name_buf]
+        mov dword [index], 0
+.loop:
+        mov eax, [index]
+        cmp eax, [entry_count]
+        jae print_count
+        mov ebx, [entry_ptrs+eax*4]
         mov eax, SYS_PRINT
         int 0x80
         mov eax, SYS_PRINT
         mov ebx, size_open
         int 0x80
-        pop eax
-        push eax
+        mov eax, [index]
+        mov eax, [entry_ptrs+eax*4]
+        mov eax, [eax+ENTRY_NAME_LEN]
         call print_dec
         mov eax, SYS_PRINT
         mov ebx, size_close
         int 0x80
-
-        ; Advance esi past data
-        pop eax
-        add esi, eax
-
-        pop ecx
-        inc ecx
-        jmp .la_loop
-
-.la_done:
-        mov eax, SYS_PUTCHAR
-        mov ebx, 0x0A
-        int 0x80
+        inc dword [index]
+        jmp .loop
+print_count:
         mov eax, [entry_count]
         call print_dec
         mov eax, SYS_PRINT
         mov ebx, msg_files
         int 0x80
-        popad
-        ret
+        jmp success
 
-.la_read_err:
-        mov eax, SYS_PRINT
-        mov ebx, err_read
-        int 0x80
-        popad
-        ret
+%include "lib/argtail.inc"
 
-.la_bad_magic:
-        mov eax, SYS_PRINT
-        mov ebx, err_magic
-        int 0x80
-        popad
-        ret
-
-;-----------------------------------------------
-; Utility: skip_self - skip first NUL-terminated arg in [esi]
-skip_self:
-.ss: lodsb
-test al, al
-jnz .ss
-        ret
-
-; next_arg: return EAX=ptr to next arg or 0, advance ESI past it
-next_arg:
-.na_skip: cmp byte [esi], 0
-jne .na_found
-        cmp esi, arg_buf + 512
-        jge .na_none
-        inc esi
-        jmp .na_skip
-.na_found:
-        mov eax, esi
-.na_adv: lodsb
-test al, al
-jnz .na_adv
-        ret
-.na_none: xor eax, eax
-ret
-
-; print_dec is provided by syscalls.inc
-
-;--- Data ---
-magic_str:      db "HBTAR1.0"
-usage_str:      db "Usage: tar c|x|t archive.tar [files...]", 0x0A, 0
+usage_str:      db "Usage: tar c|x|t archive.tar [flat files...]", 10, 0
 msg_created:    db "Created archive with ", 0
-msg_files:      db " file(s)", 0x0A, 0
-msg_extract:    db "  extracting: ", 0
 msg_extracted:  db "Extracted ", 0
-list_hdr:       db "Contents:", 0x0A, 0
-msg_list_indent: db "  ", 0
-size_open:      db "  (", 0
-size_close:     db " bytes)", 0x0A, 0
-err_skip:       db ": skipped (unreadable)", 0x0A, 0
-err_full:       db "tar: archive too large, some files skipped", 0x0A, 0
-err_write:      db "tar: failed to write archive", 0x0A, 0
-err_read:       db "tar: cannot read archive", 0x0A, 0
-err_magic:      db "tar: not a valid HBTAR archive", 0x0A, 0
-err_corrupt:    db "tar: archive appears corrupt", 0x0A, 0
-dec_buf:        times 20 db 0   ; unused, kept for alignment
-
-;--- BSS ---
-arg_buf:            times 512 db 0
-archive_name:       times 256 db 0
-entry_name_buf:     times ENTRY_NAME_LEN db 0
-entry_count:        dd 0
-extract_count:      dd 0
-archive_size:       dd 0
-file_io_size:       dd 0
-esi_save:           dd 0
-esi2:               dd 0
-file_io_buf:        times MAX_FILE_SIZE db 0
-archive_buf:        times MAX_ARCHIVE db 0
+list_hdr:       db "Contents:", 10, 0
+size_open:      db " (", 0
+size_close:     db " bytes)", 10, 0
+msg_files:      db " file(s)", 10, 0
+err_read:       db "tar: cannot read archive or input", 10, 0
+err_corrupt:    db "tar: invalid or corrupt HBTAR archive", 10, 0
+err_write:      db "tar: write failed", 10, 0
+err_member:     db "tar: invalid member name, count or size", 10, 0
+err_exists:     db "tar: destination exists; extraction refused", 10, 0
+operation:      db 0
+arg_buf:        times 512 db 0
+archive_name:   times 256 db 0
+entry_name_buf: times ENTRY_NAME_LEN db 0
+entry_count:    dd 0
+file_io_size:   dd 0
+write_cursor:   dd 0
+archive_end:    dd 0
+index:          dd 0
+entry_ptrs:     times MAX_FILES dd 0
+rb_fd:          dd 0
+rb_dest:        dd 0
+rb_limit:       dd 0
+rb_count:       dd 0
+file_io_buf:    times MAX_FILE_SIZE+1 db 0
+archive_buf:    times MAX_ARCHIVE+1 db 0

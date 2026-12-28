@@ -144,4 +144,4 @@ usage_str:  db "Usage: uname [-a|-s|-n|-r|-m]", 10
             db "  -m  architecture", 10
             db "  -a  all", 10, 0
 
-arg_buf:    times 256 db 0
+arg_buf:    times 512 db 0

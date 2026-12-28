@@ -36,8 +36,9 @@ start:
         int 0x80
 
         ; Parse args
+        test eax, eax
+        jle .usage
         lea esi, [arg_buf]
-        call .skip_prog_name    ; skip argv[0]
 
         ; Defaults
         mov byte [fs_char], ' '
@@ -45,25 +46,32 @@ start:
 
 .parse_args:
         call .next_arg
+        jc .usage
         test eax, eax
         jz .no_more_args
 
         cmp byte [eax], '-'
         jne .maybe_prog
 
-        ; Check flag
+        ; Check exact -F flag and its one-character delimiter
         cmp byte [eax + 1], 'F'
-        jne .unk_flag
-        ; -F delim
+        jne .usage
+        cmp byte [eax + 2], 0
+        jne .usage
         call .next_arg
+        jc .usage
         test eax, eax
         jz .usage
+        cmp byte [eax], 0
+        je .usage
+        cmp byte [eax + 1], 0
+        jne .usage
         mov al, [eax]
         mov [fs_char], al
         jmp .parse_args
 
 .unk_flag:
-        jmp .parse_args
+        jmp .usage
 
 .maybe_prog:
         cmp dword [prog_len], 0
@@ -88,7 +96,20 @@ start:
         jmp .parse_args
 
 .maybe_file:
-        ; arg is filename
+        ; arg is filename: refuse empty, multiple or overlong names.
+        cmp byte [input_filename], 0
+        jne .usage
+        cmp byte [eax], 0
+        je .usage
+        xor ecx, ecx
+.fn_len:
+        cmp byte [eax+ecx], 0
+        je .fn_ok
+        inc ecx
+        cmp ecx, 256
+        jae .usage
+        jmp .fn_len
+.fn_ok:
         lea edi, [input_filename]
         mov [esi_src], eax
         push esi
@@ -171,32 +192,9 @@ start:
         int 0x80
 
 ;-------------------------------------------
-; skip_prog_name: advance esi past first NUL-separated arg
-.skip_prog_name:
-.sn_loop: lodsb
-test al, al
-jnz .sn_loop
-        ret
-
-; next_arg: returns pointer in EAX to next arg or 0 if none
-; modifies ESI
+; next_arg uses the kernel raw argument tail.
 .next_arg:
-        ; skip leading NULs
-.na_skip: cmp byte [esi], 0
-jne .na_found
-        inc esi
-        cmp esi, arg_buf + 512
-        jge .na_none
-        jmp .na_skip
-.na_found:
-        mov eax, esi
-.na_adv: lodsb
-test al, al
-jnz .na_adv
-        ret
-.na_none:
-        xor eax, eax
-        ret
+        jmp mv_next_arg
 
 ;-------------------------------------------
 ; parse_program: parse prog_buf → rules array
@@ -702,13 +700,11 @@ jmp .ea_skipws
 
 ; check "print" statement
 .ea_check_print:
-        push esi
         push ebx
         push ecx
         push edx
-        lea edi, [kw_print]
-        mov ecx, 5
         push esi
+        mov ecx, 5
         lea edi, [kw_print]
         repz cmpsb
         jne .ecp_no
@@ -759,8 +755,8 @@ jmp .ea_skipws
         jmp .ecp_item
 
 .ecp_newline:
-        pop ecx  ; discard saved esi
 .ecp_nl2:
+        add esp, 4  ; discard saved ESI, retain advanced action pointer
         ; print trailing newline
         mov eax, SYS_PUTCHAR
         mov ebx, 0x0A
@@ -769,14 +765,12 @@ jmp .ea_skipws
         pop edx
         pop ecx
         pop ebx
-        pop esi
         ret
 .ecp_no:
-        pop esi  ; restore
+        pop esi  ; restore action pointer on keyword mismatch
         pop edx
         pop ecx
         pop ebx
-        pop esi
         xor eax, eax
         ret
 
@@ -886,7 +880,7 @@ jmp .ea_skipws
         lodsb
         cmp al, '"'
         je .ev_str_done
-        cmp al, '\\'
+        cmp al, 0x5C
         jne .ev_str_plain
         lodsb   ; escape
         cmp al, 'n'
@@ -1361,3 +1355,5 @@ esi_tmp2:           dd 0
 esi2:               dd 0
 edi2:               dd 0
 tmp_val:            dd 0
+
+%include "lib/argtail.inc"

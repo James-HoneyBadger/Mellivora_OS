@@ -186,5 +186,5 @@ msg_usage:      db "Usage: fold [-w WIDTH] [FILE]", 0x0A, 0
 msg_not_found:  db "fold: file not found", 0x0A, 0
 width:          dd DEFAULT_WIDTH
 file_size:      dd 0
-arg_buf:        times 256 db 0
+arg_buf:        times 512 db 0
 file_buf:       times 65536 db 0

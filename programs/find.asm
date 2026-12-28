@@ -196,7 +196,7 @@ glob_match:
 msg_usage:      db "Usage: find [-name PATTERN]", 10, 0
 
 section .bss
-args_buf:       resb 256
+args_buf:       resb 512
 pattern:        resd 1
 dir_index:      resd 1
 name_buf:       resb 64

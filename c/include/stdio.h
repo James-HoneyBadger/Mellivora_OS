@@ -73,6 +73,8 @@ int    vprintf(const char *fmt, va_list ap);
 int    vfprintf(FILE *f, const char *fmt, va_list ap);
 int    vsnprintf(char *buf, size_t size, const char *fmt, va_list ap);
 int    vsprintf(char *buf, const char *fmt, va_list ap);
+int    sscanf(const char *s, const char *fmt, ...);
+int    vsscanf(const char *s, const char *fmt, va_list ap);
 void   perror(const char *prefix);
 
 /* POSIX getline: a line of any length from a stream, reusing the buffer. */

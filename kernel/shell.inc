@@ -100,6 +100,9 @@ shell_idle:
 shell_main:
         mov esp, KERNEL_STACK
 
+        ; A session left active without its owner exiting is closed here too.
+        call prism_abort_session_if_any
+
         ; Restore text mode if requested by the graphics path.
         cmp byte [vbe_active], 1
         je .shell_restore_text
@@ -2360,6 +2363,10 @@ shell_dispatch_core:
         call str_starts_with
         jc .cmd_gfx
 
+        mov edi, cmd_startprism_str
+        call str_starts_with
+        jc .cmd_startprism
+
         mov edi, cmd_ping_str
         call str_starts_with
         jc .cmd_ping
@@ -3223,6 +3230,33 @@ shell_dispatch_core:
 
 .cmd_gfx:
         call gfx_report
+        ret
+
+; startprism - the only way into HB Prism. ESI already points past the
+; command word; no arguments are accepted in v1.
+.cmd_startprism:
+        cmp byte [esi], 0
+        jne .cmd_startprism_usage
+        cmp byte [prism_active], 0
+        jne .cmd_startprism_busy
+        mov esi, prism_prog_cmd
+        call cmd_exec_program
+        jc .cmd_startprism_fail
+        ret
+.cmd_startprism_usage:
+        mov esi, msg_startprism_usage
+        call vga_print
+        call shell_status_fail
+        ret
+.cmd_startprism_busy:
+        mov esi, msg_startprism_busy
+        call vga_print
+        call shell_status_fail
+        ret
+.cmd_startprism_fail:
+        mov esi, msg_startprism_fail
+        call vga_print
+        call shell_status_fail
         ret
 
 .cmd_whoami:

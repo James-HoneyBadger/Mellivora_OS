@@ -257,6 +257,8 @@ SYS_THREAD_DETACH equ 206 ; thread_detach(tid) -> 0/-1, no status is kept for a 
 SYS_THREAD_SETPRIO equ 207 ; thread_setprio(tid, prio) -> old prio/-1
 SYS_THREAD_CANCEL equ 208 ; thread_cancel(tid) -> 0/-1, a request the thread observes
 SYS_TESTCANCEL    equ 209 ; testcancel() -> 1 and the request is cleared, or 0
+SYS_PRISM equ 210 ; HB Prism client ABI
+SYS_READDIR_PATH equ 211 ; EBX=absolute path, ECX=ordinal, EDX=name, ESI=capacity, EDI=path bytes
 ; Object types
 OBJ_TYPE_DIRECTORY  equ 0
 OBJ_TYPE_EVENT      equ 1

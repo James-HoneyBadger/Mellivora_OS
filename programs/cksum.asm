@@ -192,7 +192,7 @@ skip_spaces:
 msg_usage:  db "Usage: cksum <file>", 10, 0
 msg_err:    db "cksum: cannot read file", 10, 0
 
-arg_buf:    times 256 db 0
+arg_buf:    times 512 db 0
 filename:   times 128 db 0
 result_crc: dd 0
 file_size:  dd 0

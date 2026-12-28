@@ -374,7 +374,7 @@ skip_spaces:
 msg_usage:      db "Usage: grep [-i] [-n] [-v] [-c] <pattern> [filename]", 0x0A, 0
 msg_file_err:   db "Error: Cannot open file", 0x0A, 0
 
-args_buf:       times 256 db 0
+args_buf:       times 512 db 0
 pattern:        times 64 db 0
 filename:       times 64 db 0
 file_size:      dd 0

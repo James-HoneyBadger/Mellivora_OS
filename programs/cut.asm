@@ -362,7 +362,7 @@ msg_usage:     db "Usage: cut -f LIST [-d C] [file]", 0x0A
                db "  LIST: 1,3,5-7", 0x0A, 0
 msg_file_err:  db "Error: Cannot read file", 0x0A, 0
 
-arg_buf:       times 256 db 0
+arg_buf:       times 512 db 0
 filename:      times 128 db 0
 file_size:     dd 0
 field_mask_lo: dd 0

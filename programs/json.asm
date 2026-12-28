@@ -376,5 +376,5 @@ pp_first:       resb MAX_DEPTH      ; 1 if no items emitted yet at this depth
 json_ptr:       resd 1
 json_len:       resd 1
 
-arg_buf:        resb 256
+arg_buf:        resb 512
 file_buf:       resb FBUF_SIZE

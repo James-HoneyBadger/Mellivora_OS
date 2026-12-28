@@ -548,7 +548,9 @@ syscall_table:
         dd sys_thread_cancel    ; 208 SYS_THREAD_CANCEL
         dd sys_thread_testcancel ; 209 SYS_TESTCANCEL
         ; Reserved / unimplemented (206..511)
-        times (SYSCALL_MAX - 210) dd syscall_handler.syscall_bad
+        dd sys_prism            ; 210 SYS_PRISM
+        dd sys_readdir_path     ; 211 SYS_READDIR_PATH
+        times (SYSCALL_MAX - 212) dd syscall_handler.syscall_bad
 
 ;=======================================================================
 ; v10.0 POSIX compatibility syscall implementations (116–140)
@@ -987,8 +989,16 @@ sys_sigreturn:
 ;-----------------------------------------------------------------------
 sys_fstat:
         pushad
+        cmp ebx, VFS_MAX_FDS
+        jae .fstat_fail
+        call vfs_fd_ptr
+        cmp dword [edi + VFD_STATE], VFD_OPEN
+        jne .fstat_fail
+        cmp dword [edi + VFD_FS_TYPE], VFS_FS_HBFS
+        jne .fstat_fail
+        mov ebx, [edi + VFD_REAL_FD]
         cmp ebx, FD_MAX
-        jge .fstat_fail
+        jae .fstat_fail
         mov esi, fd_table
         mov eax, ebx
         imul eax, FD_ENTRY_SIZE
@@ -997,7 +1007,10 @@ sys_fstat:
         je  .fstat_fail
         ; validate stat_buf ptr
         mov eax, ecx
-        call validate_user_ptr
+        push ecx
+        mov ecx, 12
+        call user_range_ok
+        pop ecx
         jc  .fstat_fail
         ; Fill stat_buf
         mov eax, [esi + 4]              ; file size
@@ -2473,9 +2486,12 @@ B9600   equ 15
 sys_tcgetattr:
         pushad
         cmp ebx, 3
-        jge .tcga_notty
+        jae .tcga_notty
         mov eax, ecx
-        call validate_user_ptr
+        push ecx
+        mov ecx, 36
+        call user_range_ok
+        pop ecx
         jc  .tcga_fail
         ; Initialise tty_termios shadow with cooked-mode defaults on first call
         cmp dword [tty_termios + 8], 0          ; c_cflag == 0 → not yet set
@@ -2489,11 +2505,13 @@ sys_tcgetattr:
         lea edi, [tty_termios + 16]
         xor eax, eax
         mov ecx, 20 / 4
+        cld
         rep stosd
         pop ecx
         pop edi
         mov byte [tty_termios + 16 + 0],  3     ; VINTR (^C)
         mov byte [tty_termios + 16 + 1],  28    ; VQUIT (^\)
+        mov byte [tty_termios + 16 + 3], 21    ; VKILL shadow only
         mov byte [tty_termios + 16 + 4],  4     ; VEOF
         mov byte [tty_termios + 16 + 6],  17    ; VSTART (^Q)
         mov byte [tty_termios + 16 + 7],  19    ; VSTOP (^S)
@@ -2508,6 +2526,7 @@ sys_tcgetattr:
         mov esi, tty_termios
         mov edi, ecx            ; ECX = termios* (still live from argument)
         mov ecx, 36 / 4        ; 9 dwords
+        cld
         rep movsd
         pop ecx
         pop edi
@@ -2531,9 +2550,10 @@ sys_tcgetattr:
 sys_tcsetattr:
         pushad
         cmp ebx, 3
-        jge .tcseta_notty
+        jae .tcseta_notty
         mov eax, edx
-        call validate_user_ptr
+        mov ecx, 36
+        call user_range_ok
         jc  .tcseta_fail
         ; Copy into tty_termios shadow
         push esi
@@ -2541,6 +2561,7 @@ sys_tcsetattr:
         mov esi, edx
         mov edi, tty_termios
         mov ecx, 36 / 4
+        cld
         rep movsd
         pop edi
         pop esi
@@ -2562,7 +2583,7 @@ sys_tcdrain:
 sys_tcflush:
         pushad
         cmp ebx, 3
-        jge .tcdf_fail
+        jae .tcdf_fail
         mov dword [esp + 28], 0
         popad
         iretd
@@ -4092,3 +4113,10 @@ sys_sett:
 
 sett_req_key: times 128 db 0
 sett_req_val: times 48 db 0
+
+; Slot 210 belongs to Prism on the platform branch; unsupported here.
+sys_reserved_prism:
+        mov eax,-1
+        iretd
+%include "kernel/hbfs_dirscan.inc"
+%include "kernel/hbfs_dirresolve.inc"

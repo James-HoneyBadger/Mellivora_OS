@@ -131,5 +131,5 @@ msg_usage:      db "Usage: factor <number>", 10, 0
 msg_colon:      db ": ", 0
 msg_one:        db "1: 1", 10, 0
 
-argbuf:         times 256 db 0
+argbuf:         times 512 db 0
 number:         dd 0

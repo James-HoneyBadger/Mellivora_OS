@@ -85,5 +85,5 @@ skip_spaces:
         jmp skip_spaces
 
 msg_undef:      db "env: variable not set", 10, 0
-arg_buf:        times 256 db 0
+arg_buf:        times 512 db 0
 entry_buf:      times ENV_ENTRY_SIZE db 0

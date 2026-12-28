@@ -106,6 +106,6 @@ msg_usage:      db "Usage: rev FILE", 10, 0
 msg_err:        db "rev: cannot open file", 10, 0
 
 section .bss
-args_buf:       resb 256
+args_buf:       resb 512
 file_size:      resd 1
 file_buf:       resb 32768

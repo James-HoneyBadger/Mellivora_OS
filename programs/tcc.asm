@@ -115,15 +115,29 @@ start:
         cmp eax, 0
         jle .usage
 
-        ; Parse source and dest filenames
+        ; Parse source and dest filenames. One argument means "compile to
+        ; <source>.bin and run it"; two arguments keep the explicit output.
         mov esi, args_buf
+        call skip_arg_spaces
         mov edi, src_filename
         call parse_arg
+        jc .usage
         call skip_arg_spaces
         cmp byte [esi], 0
-        je .usage
+        jne .have_output
+        call derive_output
+        jc .usage
+        mov dword [run_after], 1
+        jmp .output_ready
+.have_output:
         mov edi, dst_filename
         call parse_arg
+        jc .usage
+        call skip_arg_spaces
+        cmp byte [esi], 0
+        jne .usage
+        mov dword [run_after], 0
+.output_ready:
 
         ; Read source file
         mov eax, SYS_FREAD
@@ -212,7 +226,25 @@ start:
         mov eax, SYS_SETCOLOR
         mov ebx, 0x07
         int 0x80
+        cmp dword [run_after], 0
+        je .exit_ok
+        ; Run the output in place: SYS_EXEC replaces this process image, so
+        ; the compiled program's exit returns straight to the shell.
+        mov eax, SYS_PRINT
+        mov ebx, msg_running
+        int 0x80
+        mov eax, SYS_EXEC
+        mov ebx, dst_filename
+        int 0x80
+        mov eax, SYS_PRINT
+        mov ebx, msg_exec_err
+        int 0x80
         mov eax, SYS_EXIT
+        mov ebx, 1
+        int 0x80
+.exit_ok:
+        mov eax, SYS_EXIT
+        xor ebx, ebx
         int 0x80
 
 .usage:
@@ -274,27 +306,116 @@ start:
         int 0x80
 
 ;=======================================================================
-; ARGUMENT PAESING
+; ARGUMENT PARSING
 ;=======================================================================
+
+; derive_output - src_filename -> dst_filename for the one-argument form
+;   Replaces a trailing ".c" with ".bin", otherwise appends ".bin".
+;   Returns CF=0 and dst_filename, or CF=1 when the path cannot be formed.
+derive_output:
+        pushad
+        mov esi, src_filename
+        mov edi, dst_filename
+        xor ecx, ecx
+.do_copy:
+        mov al, [esi]
+        test al, al
+        jz .do_copied
+        cmp ecx, 58
+        jae .do_bad
+        stosb
+        inc esi
+        inc ecx
+        jmp .do_copy
+.do_copied:
+        mov byte [edi], 0
+        mov esi, dst_filename
+        xor edx, edx
+        xor ebx, ebx
+.do_scan:
+        mov al, [esi + edx]
+        test al, al
+        jz .do_scan_done
+        cmp al, '/'
+        je .do_slash
+        cmp al, '.'
+        jne .do_next
+        lea ebx, [edx + 1]
+        jmp .do_next
+.do_slash:
+        xor ebx, ebx
+.do_next:
+        inc edx
+        jmp .do_scan
+.do_scan_done:
+        test ebx, ebx
+        jz .do_append
+        mov eax, ebx
+        dec eax
+        lea ecx, [eax + 2]
+        cmp edx, ecx
+        jne .do_append
+        cmp byte [esi + eax + 1], 'c'
+        jne .do_append
+        lea edi, [esi + eax + 1]
+        mov byte [edi], 'b'
+        mov byte [edi + 1], 'i'
+        mov byte [edi + 2], 'n'
+        mov byte [edi + 3], 0
+        popad
+        clc
+        ret
+.do_append:
+        cmp edx, 59
+        ja .do_bad
+        mov byte [esi + edx], '.'
+        mov byte [esi + edx + 1], 'b'
+        mov byte [esi + edx + 2], 'i'
+        mov byte [esi + edx + 3], 'n'
+        mov byte [esi + edx + 4], 0
+        popad
+        clc
+        ret
+.do_bad:
+        popad
+        stc
+        ret
+
 parse_arg:
-        ; Copy word from ESI to EDI
+        ; Copy at most 63 bytes plus NUL; CF=1 on empty/overlong token.
+        mov ecx, 63
 .pa_loop:
         lodsb
         cmp al, ' '
         je .pa_done
+        cmp al, 9
+        je .pa_done
         cmp al, 0
         je .pa_end
+        test ecx, ecx
+        jz .pa_bad
         stosb
+        dec ecx
         jmp .pa_loop
 .pa_end:
         dec esi
 .pa_done:
         mov byte [edi], 0
+        cmp ecx, 63
+        je .pa_bad
+        clc
+        ret
+.pa_bad:
+        mov byte [edi], 0
+        stc
         ret
 
 skip_arg_spaces:
         cmp byte [esi], ' '
+        je .sas_next
+        cmp byte [esi], 9
         jne .sas_ret
+.sas_next:
         inc esi
         jmp skip_arg_spaces
 .sas_ret:
@@ -4240,7 +4361,10 @@ kw_c_abs:       db "abs", 0
 
 ; Messages
 msg_usage:      db "Tiny C Compiler for Mellivora OS", 0x0A
-                db "Usage: tcc <source.c> <output>", 0x0A, 0
+                db "Usage: tcc <source.c> [output]", 0x0A
+                db "  One argument compiles to <source>.bin and runs it.", 0x0A, 0
+msg_running:    db "Running...", 0x0A, 0
+msg_exec_err:   db "Error: cannot run compiled output", 0x0A, 0
 msg_compiling:  db "Compiling: ", 0
 msg_arrow:      db " -> ", 0
 msg_success:    db "Success! Output: ", 0
@@ -4271,10 +4395,11 @@ tok_string:     times 128 db 0
 ; Temp buffers
 temp_name:      times SYM_NAME_LEN db 0
 expr_name:      times SYM_NAME_LEN db 0
-args_buf:       times 256 db 0
+args_buf:       times 512 db 0
 src_filename:   times 64 db 0
 dst_filename:   times 64 db 0
 src_size:       dd 0
+run_after:      dd 0
 
 ; Symbol table
 sym_count:      dd 0

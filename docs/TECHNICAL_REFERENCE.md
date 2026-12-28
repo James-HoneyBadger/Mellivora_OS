@@ -1976,6 +1976,20 @@ These syscalls operate directly on the shadow buffer.  Call `SYS_DIRTY_PRESENT` 
 pixels modified since the last present and copies only that region to the LFB, saving
 memory bandwidth for partial-update animations.
 
+### HB Prism Local Windowing (`kernel/prism.inc`)
+
+HB Prism is an opt-in 16.5 windowing foundation launched only by `startprism`.
+The bundled `/bin/prism` host owns one 32-bpp VBE session (800×600 by default),
+creates its welcome window through the same `SYS_PRISM` (210) client ABI other
+programs use, composites up to four kernel-backed windows plus the mouse
+pointer into the shadow buffer through `gfx.inc`, presents with
+`vbe_dirty_present`, and exits on ESC or q back to HB Lair. Text mode is
+restored by `SESSION_STOP` or by the task-exit/shell safety hooks when a client
+or the host dies. Burrows remains archived; the retired desktop-only slots are
+not used. Supported v1 operations, structures, errors, limits and explicit
+non-goals are in [spec/PRISM.md](spec/PRISM.md); `make check-prism-abi` keeps
+`kernel/prism.inc` and `programs/lib/prism.inc` in step.
+
 ---
 
 ## Syscall Interface
@@ -2200,8 +2214,9 @@ length, which also rejects a range that wraps past 2^32):
 | 207 | `SYS_THREAD_SETPRIO` | EBX=thread id, ECX=priority (0..3) | EAX=the priority it had, or -1 |
 | 208 | `SYS_THREAD_CANCEL` | EBX=thread id | EAX=0, or -1; a request the thread observes, not an interruption |
 | 209 | `SYS_TESTCANCEL` | — | EAX=1 and the request is cleared, or 0; the cancellation point |
+| 210 | `SYS_PRISM` | EBX=op, ECX/EDX/ESI/EDI = per-op arguments | EAX=result, EDX=status; see [spec/PRISM.md](spec/PRISM.md) |
 
-**Total: 210 syscalls defined (0–209, no gaps).**
+**Total: 211 syscalls defined (0–210, no gaps).**
 
 ---
 

@@ -73,7 +73,9 @@ compilation and scripts. The [programming guide](PROGRAMMING_GUIDE.md)
 explains the native development environment.
 
 Use standalone graphics and games directly from the shell. The Burrows
-desktop is an archived experiment, not included in version 16. See
+desktop is an archived experiment, not included in version 16. HB Prism is
+an opt-in local windowing session: run `startprism` to enter it and press
+ESC or q to return to HB Lair; it is never started automatically. See
 the [release notes](release-16/RELEASE-NOTES.md) for storage changes:
 new unencrypted installs use HBFS v4; your existing v3 disk is not
 automatically converted. Keep a backup and use a separate VM drive.
@@ -268,6 +270,7 @@ Use `cmd1 && cmd2` to run `cmd2` only when `cmd1` succeeds, and `cmd1 || cmd2` t
 | `clear` / `cls` | Clear the screen |
 | `color FG BG` | Set text color (hex 0–F, e.g., `color A 0` for green on black) |
 | `beep` | Play a beep through the PC speaker |
+| `startprism` | Enter the opt-in HB Prism local windowing session; ESC or q returns to HB Lair |
 
 ### Directory Navigation
 
@@ -621,7 +624,7 @@ in the table is a flat binary.
 | `hello` | `hello` | Hello World — template program |
 | `edit` | `edit [FILE]` | Full-screen text editor (Ctrl+S save, Ctrl+Q/ESC quit) |
 | `burrow` | `burrow` | Dual-pane file manager (Tab switch, F5 copy, F8 delete) |
-| `tcc` | `tcc FILE.c` | Tiny C Compiler — compiles and runs C code |
+| `tcc` | `tcc FILE.c [output]` | Tiny C Compiler — one argument compiles to `FILE.bin` and runs it; two arguments write `output` without running |
 | `grep` | `grep PATTERN FILE` | Search for pattern in file |
 | `sort` | `sort FILE` | Sort file lines alphabetically |
 | `hexdump` | `hexdump FILE` | Hex + ASCII file dump |
@@ -698,8 +701,8 @@ Lair:/> edit                  # Opens scratch.txt by default
 
 ## The C Compiler (TCC)
 
-Mellivora includes a Tiny C Compiler that compiles a subset of C into ELF executables
-and runs them immediately — all inside the OS.
+Mellivora includes a Tiny C Compiler that compiles a subset of C into a 32-bit
+flat executable (`<source>.bin`) and runs it immediately — all inside the OS.
 
 ### Compiling and Running C Programs
 

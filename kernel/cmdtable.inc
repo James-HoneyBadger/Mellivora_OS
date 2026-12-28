@@ -166,6 +166,7 @@ cmd_table:
         CMDENT cmd_beep_str, CAT_DISPLAY, sum_beep, det_beep
         CMDENT cmd_gfx_str, CAT_DISPLAY, sum_gfx, det_gfx
         CMDENT cmd_mouse_str, CAT_DISPLAY, sum_mouse, det_mouse
+        CMDENT cmd_startprism_str, CAT_DISPLAY, sum_startprism, det_startprism
         CMDENT cmd_arp_str, CAT_NETWORK, sum_arp, det_arp
         CMDENT cmd_dhcp_str, CAT_NETWORK, sum_dhcp, det_dhcp
         CMDENT cmd_ifconfig_str, CAT_NETWORK, sum_ifconfig, det_ifconfig
@@ -796,6 +797,12 @@ sum_mouse: db "Mouse status", 0
 det_mouse:
         db "mouse", 0x0A
         db "  Show the pointer position and button state.", 0x0A, 0
+sum_startprism: db "Start the HB Prism windowing session", 0
+det_startprism:
+        db "startprism", 0x0A
+        db "  Launch the bundled HB Prism host in a local graphics session.", 0x0A
+        db "  Prism is never auto-started: only this command enters it. Press", 0x0A
+        db "  ESC or q in a session to leave and return to HB Lair.", 0x0A, 0
 sum_arp: db "ARP table", 0
 det_arp:
         db "arp", 0x0A
@@ -844,7 +851,7 @@ det_shift:
 help_all_word: db "all", 0
 read_default_name: db "REPLY", 0
 msg_exit_hint: db "  exit ends a script or function; use shutdown or reboot to leave Mellivora.", 0x0A, 0
-help_title: db "HB Lair v16.0 commands:", 0x0A, 0
+help_title: db "HB Lair v16.5 commands:", 0x0A, 0
 msg_did_you_mean: db "  Did you mean '", 0
 msg_quote_end: db "'?", 0x0A, 0
 msg_unknown_pre: db "Unknown command '", 0

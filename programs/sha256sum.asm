@@ -24,8 +24,12 @@ start:
         mov al, [esi + ecx]
         cmp al, ' '
         je .fn_done
+        cmp al, 9
+        je .fn_done
         cmp al, 0
         je .fn_done
+        cmp ecx, 127
+        jge .usage  ; Reject overlong filenames (max 127 chars + null terminator)
         mov [edi + ecx], al
         inc ecx
         jmp .copy_fn

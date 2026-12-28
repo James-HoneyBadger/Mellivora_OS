@@ -291,6 +291,32 @@ char *strndup(const char *s, size_t n)
 /* The process end                                                     */
 /* ------------------------------------------------------------------ */
 
+/* Changes are process-local; never mutate the shell's kernel table. */
+struct env_override { char *name, *value; struct env_override *next; };
+static struct env_override *env_overrides;
+static struct env_override *env_lookup(const char *name) {
+    for(struct env_override *p=env_overrides;p;p=p->next)
+        if(!strcmp(p->name,name))return p;
+    return NULL;
+}
+static int env_update(const char *name,const char *value) {
+    struct env_override *p=env_lookup(name);
+    char *copy=value?strdup(value):NULL;
+    if(value && !copy){errno=ENOMEM;return -1;}
+    if(!p){p=malloc(sizeof *p);if(!p){free(copy);errno=ENOMEM;return -1;}
+        p->name=strdup(name);if(!p->name){free(copy);free(p);errno=ENOMEM;return -1;}
+        p->value=NULL;p->next=env_overrides;env_overrides=p;}
+    free(p->value);p->value=copy;return 0;
+}
+int setenv(const char *name,const char *value,int overwrite) {
+    if(!name||!*name||strchr(name,'=')||!value){errno=EINVAL;return -1;}
+    if(!overwrite && getenv(name))return 0;
+    return env_update(name,value);
+}
+int unsetenv(const char *name) {
+    if(!name||!*name||strchr(name,'=')){errno=EINVAL;return -1;}
+    return env_update(name,NULL);
+}
 char *getenv(const char *name)
 {
     static char entry[128];
@@ -300,7 +326,10 @@ char *getenv(const char *name)
 
     if (name == 0 || *name == '\0')
         return 0;
+    struct env_override *local=env_lookup(name);
+    if(local)return local->value;
     name_len = strlen(name);
+    if(name_len >= sizeof entry || strchr(name,'='))return NULL;
 
     /* SYS_GETENV answers with a pointer into the kernel's own table, which a
      * ring-3 program cannot dereference; SYS_GETENV_SLOT copies the entry out.

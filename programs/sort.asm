@@ -188,7 +188,7 @@ strcmp_nocase:
 ; Data
 msg_usage:      db "Usage: sort [filename]", 0x0A, 0
 msg_file_err:   db "Error: Cannot open file", 0x0A, 0
-args_buf:       times 256 db 0
+args_buf:       times 512 db 0
 file_size:      dd 0
 line_count:     dd 0
 sorted:         dd 0

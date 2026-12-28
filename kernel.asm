@@ -1179,6 +1179,7 @@ kernel_entry:
 %include "kernel/sb16.inc"
 %include "kernel/gfx.inc"
 %include "kernel/vbe.inc"
+%include "kernel/prism.inc"
 %include "kernel/pci.inc"
 %include "kernel/driver.inc"
 %include "kernel/driver_table.inc"

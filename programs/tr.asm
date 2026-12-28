@@ -145,7 +145,7 @@ msg_not_found: db "File not found.", 0x0A, 0
 ;---------------------------------------
 ; BSS
 ;---------------------------------------
-arg_buf:     times 256 db 0
+arg_buf:     times 512 db 0
 set1:        times 128 db 0
 set2:        times 128 db 0
 filename:    times 128 db 0

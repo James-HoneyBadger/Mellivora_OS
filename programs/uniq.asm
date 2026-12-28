@@ -279,7 +279,7 @@ msg_usage:      db "Usage: uniq [-c] [-d] FILE", 10, 0
 msg_err:        db "uniq: cannot open file", 10, 0
 
 section .bss
-args_buf:       resb 256
+args_buf:       resb 512
 filename:       resd 1
 flag_count:     resd 1
 flag_dup:       resd 1

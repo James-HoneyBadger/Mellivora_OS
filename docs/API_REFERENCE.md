@@ -550,7 +550,35 @@ buf:     resb 513
 
 ## gui.inc — retired experiment
 
-The desktop GUI helper is archived in Experiment/Burrows. Use standalone VBE graphics for active applications.
+The desktop GUI helper is archived in Experiment/Burrows. Use standalone VBE graphics for active applications, or the opt-in HB Prism client ABI below.
+
+## `lib/prism.inc` — HB Prism client ABI (16.5)
+
+Wrappers for `SYS_PRISM` (210), the client interface to the HB Prism local
+windowing session launched explicitly by `startprism`. Include after
+`syscalls.inc`. Every call returns `EAX` = result (>= 0 success, -1 failure)
+and `EDX` = 0 or a `PRISM_ERR_*` code; `EBX/ECX/ESI/EDI` carry op-specific
+outputs.
+
+| Function | In | Out | Notes |
+| --- | --- | --- | --- |
+| `prism_query` | — | `EAX`=ABI version, `EBX`=flags, `ECX`=max windows, `ESI`=capabilities, `EDX`=0 | Handshake; flags bit 0 = session active |
+| `prism_session_start` | `ECX` → `prism_mode` (16 bytes) | `EAX`=0/-1, `EDX`=status | Host only in practice; one session; 32-bpp mode in 320x200..1024x768 |
+| `prism_session_stop` | — | `EAX`=0/-1, `EDX`=status | Session owner only; frees windows and restores text mode |
+| `prism_session_stats` | — | `EBX`=width, `ECX`=height, `ESI`=window count, `EDI`=buffer pages | Read-only |
+| `prism_window_create` | `ECX` → `prism_window_req` | `EAX`=window id 0..3, `EDX`=status | Owner is the calling process; content 64x48..640x480 |
+| `prism_window_destroy` | `ECX`=window id | `EAX`=0/-1, `EDX`=status | Window owner only |
+| `prism_window_info` | `ECX`=window id, `EDX` → 64-byte info | `EAX`=0/-1, `EDX`=status | x, y, w, h, owner, flags, 32-byte title |
+| `prism_window_fill` | `ECX` → `prism_fill_req` | `EAX`=0/-1, `EDX`=status | Opaque 0x00RRGGBB rectangle, clipped by refusal, not silently clipped |
+| `prism_window_text` | `ECX` → `prism_text_req` | `EAX`=0/-1, `EDX`=status | 8x16 VGA glyphs, up to 128 bytes, clipped to the content area |
+| `prism_pump` | — | `EAX`=0/1/-1, `EBX`=key, `EDX`=status | Session owner only; composites, presents and polls one key |
+
+Structures: `prism_mode` (`PRISM_MQ_*` offsets), `prism_window_req`
+(`PRISM_WQ_*`), `prism_fill_req` (`PRISM_FQ_*`), `prism_text_req`
+(`PRISM_TQ_*`), `prism_window_info` (`PRISM_INFO_*`). Limits:
+`PRISM_MAX_WINDOWS` = 4, total window buffer pages = 1024. Not part of v1:
+client input routing, move/resize, z-order, multiple sessions and network
+display. See [spec/PRISM.md](spec/PRISM.md).
 
 ## sprite.inc — VBE Sprite Drawing
 

@@ -73,7 +73,7 @@ int main(void)
 
     ok(stat(path, &st) == 0, "stat the new file");
     ok(st.st_size == 12, "stat reports the size written");
-    ok(!S_ISDIR(st.st_type), "stat says a file is not a directory");
+    ok(!S_ISDIR(st.st_mode), "stat says a file is not a directory");
 
     fd = open(path, O_RDONLY);
     ok(fd >= 0, "open for reading");

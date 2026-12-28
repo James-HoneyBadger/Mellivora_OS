@@ -7,6 +7,9 @@
 #include <mv/types.h>
 #include <unistd.h>
 
+/* Aligned 32-bit scalar on the i686 target. */
+typedef i32 sig_atomic_t;
+
 #define SIGHUP   1
 #define SIGINT   2
 #define SIGILL   4

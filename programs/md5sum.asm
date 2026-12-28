@@ -375,5 +375,5 @@ wd:         dd 0
 wF:         dd 0
 wg:         dd 0
 M:          times 16 dd 0
-arg_buf:    times 256 db 0
+arg_buf:    times 512 db 0
 pad_buf:    times (MAX_FILE + 128) db 0

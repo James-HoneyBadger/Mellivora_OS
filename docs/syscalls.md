@@ -4,7 +4,7 @@ This file is generated from programs/syscalls.inc.
 Do not edit manually; run: python3 tools/generate_syscalls_json.py
 
 - Source: programs/syscalls.inc
-- Syscall count: 210
+- Syscall count: 212
 
 | Number | Name | Summary |
 | ---: | --- | --- |
@@ -218,3 +218,5 @@ Do not edit manually; run: python3 tools/generate_syscalls_json.py
 | 207 | SYS_THREAD_SETPRIO | thread_setprio(tid, prio) -> old prio/-1 |
 | 208 | SYS_THREAD_CANCEL | thread_cancel(tid) -> 0/-1, a request the thread observes |
 | 209 | SYS_TESTCANCEL | testcancel() -> 1 and the request is cleared, or 0 |
+| 210 | SYS_PRISM | HB Prism client ABI |
+| 211 | SYS_READDIR_PATH | EBX=absolute path, ECX=ordinal, EDX=name, ESI=capacity, EDI=path bytes |

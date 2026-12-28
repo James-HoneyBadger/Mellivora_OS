@@ -133,7 +133,11 @@ What the plan builds on, and must not regress:
   PS/2 keyboard and pointer, VBE/BGA graphics, serial and PCI enumeration.
 - The Burrows compositor desktop with surface IPC, damage rectangles, clipboard,
   file dialogs and notifications are historical; see [archived Burrows](../Experiment/Burrows/kernel/burrows.inc).
-- 210 syscalls, 133 shell built-ins, 288 NASM programs and 17 C program
+- HB Prism is the opt-in local windowing foundation for the 16.5 development
+  line: `startprism` launches the bundled host, which owns one lightweight
+  VBE session with a bounded client-window table and returns to HB Lair. It is
+  not a desktop shell and is never auto-started; see [PRISM.md](spec/PRISM.md).
+- 211 syscalls, 134 shell built-ins, 290 NASM programs and 17 C program
   sources, an in-OS C compiler, `hbpkg`, and a C-built kernel module with a
   freestanding C runtime behind it.
 
@@ -659,7 +663,7 @@ for" true.
 
 - **PE/COFF loader** and shared libraries with a stable ABI: relocations, export
   and import tables, per-process module lists, load-time and run-time binding.
-  The existing flat and ELF32 loaders stay, so all 288 NASM programs keep working.
+  The existing flat and ELF32 loaders stay, so all 290 NASM programs keep working.
 - **Unicode end to end**: UTF-16 at the ABI boundary, UTF-8 internally, locale and
   time-zone data, collation, and a font stack that draws every code point the
   system decodes rather than the 5×7 VBE face. A *scalable* (outline) font is

@@ -139,7 +139,7 @@ msg_usage:      db "Usage: head [-n NUM] FILE", 10, 0
 msg_err:        db "head: cannot open file", 10, 0
 
 section .bss
-args_buf:       resb 256
+args_buf:       resb 512
 filename:       resd 1
 num_lines:      resd 1
 file_size:      resd 1

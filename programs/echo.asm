@@ -24,4 +24,4 @@ start:
         xor ebx, ebx
         int 0x80
 
-argbuf:         times 256 db 0
+argbuf:         times 512 db 0

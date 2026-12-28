@@ -995,8 +995,9 @@ sched_exit_task:
         call svc_on_exit
 .exit_not_service:
 
-        ; Reap any windows this task owned before the TCB is recycled.
+        ; Reap any Prism windows this task owned before the TCB is recycled.
         mov eax, [edi + TCB_TGID]
+        call prism_task_exit
 
         ; Release every handle the task held, and the table itself. A handle
         ; left open at exit is a leak nothing else would ever notice: the
@@ -2333,6 +2334,10 @@ sched_signal_task:
         mov [pd_deferred_free], eax
 
 .sst_kill_publish:
+        ; A force-torn-down task gives up its Prism windows the same way a
+        ; normal exit does.
+        mov eax, [edi + TCB_TGID]
+        call prism_task_exit
         ; Leave behind exactly what a normal exit leaves: a zombie the parent
         ; can collect, or an immediately reaped slot when nobody can. The high
         ; bit marks an abnormal end, the low byte names the signal that ended

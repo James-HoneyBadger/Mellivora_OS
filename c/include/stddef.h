@@ -10,7 +10,10 @@
 
 typedef unsigned int   size_t;
 typedef signed int     ptrdiff_t;
-typedef unsigned short wchar_t;
+/* Compiler-native C wide character type; parity APIs use explicit u16. */
+#ifndef __cplusplus
+typedef __WCHAR_TYPE__ wchar_t;
+#endif
 
 #ifndef NULL
 #define NULL ((void *)0)

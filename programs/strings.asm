@@ -173,7 +173,7 @@ usage_str:  db "Usage: strings [-n min] <filename>", 10
 err_str:    db "Error: cannot read file", 10, 0
 
 filename:    times 64 db 0
-arg_buf:     times 256 db 0
+arg_buf:     times 512 db 0
 min_len:     dd DEF_MIN
 file_len:    dd 0
 file_buf:    times MAX_FILE db 0

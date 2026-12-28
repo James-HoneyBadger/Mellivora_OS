@@ -451,6 +451,25 @@ run_case "in-OS toolchain: compile and run" \
     $'source /samples/tcc_build.bat' \
     "TCC_BUILD_OK" \
     "" "CPU EXCEPTION|PAGE FAULT|Compile error"
+# The documented one-argument form: tcc <source.c> compiles to <source>.bin and
+# runs it in place, so the output and the return to the shell are both proved.
+run_case "in-OS toolchain: tcc compiles and runs" \
+    $'tcc /samples/hello.c' \
+    "Success! Output:|Running...|Hello, World!" \
+    "" "CPU EXCEPTION|PAGE FAULT|Usage:|Error:"
+# mkprog -c writes a C starter for that loop; editing it and running tcc runs
+# the generated program end to end. The generated text is also asserted.
+run_case "in-OS toolchain: mkprog -c then tcc" \
+    $'mkprog -c mkdemo' \
+    "wrote mkdemo.c|Hello from mkdemo!" \
+    "tcc mkdemo.c" \
+    "CPU EXCEPTION|PAGE FAULT|Usage:|Error:|Compile error"
+# The instruction encoder prints its byte(s) and must return to the shell; it
+# used to call math_int_to_str with a stale EDI and die on the size suffix.
+run_case "in-OS toolchain: asm single instruction" \
+    $'asm nop' \
+    "=> 90" \
+    "" "CPU EXCEPTION|task killed|PAGE FAULT"
 run_case "C program imports from a shared library" \
     $'mvprobe' \
     "MVPROBE_OK" \
@@ -523,6 +542,35 @@ run_case "display engine: every pixel format" \
     $'gfx' \
     "GFX_SELFTEST_OK" \
     "" "CPU EXCEPTION|GFX_SELFTEST_FAIL"
+# HB Prism: the client ABI answers honestly and refuses every call that needs a
+# session while none is active; invalid modes fail closed without touching VBE.
+run_case "HB Prism: ABI and no-session refusal" \
+    $'prism_test' \
+    "PRISM_ABI_OK|PRISM_SELFTEST_OK" \
+    "" "CPU EXCEPTION|PRISM_SELFTEST_FAIL"
+# The explicit entry point: startprism enters the bundled local session, ESC
+# returns to HB Lair (text mode restored), and the next command runs normally.
+run_case "HB Prism: startprism exits to HB Lair" \
+    $'startprism' \
+    "[prism] up abi=1|[prism] exit|LAIR_AFTER_PRISM" \
+    "" "CPU EXCEPTION|\[prism\] error|START FAILED" \
+    "" "" "" 15 "" "" "" "esc" "[prism] up" "echo LAIR_AFTER_PRISM"
+# A second process uses the ABI while the host owns the session: it cannot
+# destroy the host's window, creates and paints its own, reads its metadata
+# back, and is cleaned up when the session ends.
+run_case "HB Prism: client window and ownership" \
+    $'prism_test --client &' \
+    "[prism] up abi=1|PRISM_CLIENT_OK|PRISM_CLIENT_DONE|[prism] exit|LAIR_AFTER_PRISM" \
+    "startprism" \
+    "CPU EXCEPTION|\[prism\] error|PRISM_CLIENT_FAIL" \
+    "" "" "" 25 "" "" "" "esc" "PRISM_CLIENT_OK" "echo LAIR_AFTER_PRISM"
+# A killed host (Ctrl+C) must not leave the machine in VBE or leak windows:
+# the task-exit hook tears the session down and HB Lair resumes in text mode.
+run_case "HB Prism: Ctrl+C restores HB Lair" \
+    $'startprism' \
+    "[prism] up abi=1|LAIR_AFTER_ABORT" \
+    "" "CPU EXCEPTION|\[prism\] error" \
+    "" "" "" 15 "" "" "" "ctrl-c" "[prism] up" "echo LAIR_AFTER_ABORT"
 # The C library's gate: the string and memory functions at their edges, the
 # conversions refusing what they cannot convert, a stable qsort, bsearch, the
 # formatter's flags and precision, and a stream that writes a file and reads it

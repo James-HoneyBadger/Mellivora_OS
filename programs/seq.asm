@@ -172,7 +172,7 @@ print_number:
         ret
 
 section .bss
-args_buf:       resb 256
+args_buf:       resb 512
 seq_a:          resd 1
 seq_b:          resd 1
 seq_c:          resd 1

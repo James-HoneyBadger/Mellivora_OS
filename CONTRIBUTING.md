@@ -75,7 +75,7 @@ Mellivora_OS/
 ├── c/                 Freestanding kernel C, runtime, headers, and C programs
 ├── programs/          User-space assembly programs
 │   ├── syscalls.inc   Shared syscall constants — include this first
-│   └── lib/           16 reusable library includes (string, io, math, vbe, ...)
+│   └── lib/           17 reusable library includes (string, io, math, vbe, ...)
 ├── samples/           NASM, C, Perl, and BASIC source files for interpreters
 ├── tests/             Regression suite (22 scripts; `make check` runs them)
 │   ├── test_build.sh  Build-time checks (sizes, HBFS layout, constants)

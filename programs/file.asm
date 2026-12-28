@@ -260,6 +260,6 @@ msg_open_paren: db " (", 0
 msg_bytes:      db " bytes)", 0x0A, 0
 
 ; Data
-args_buf:       times 256 db 0
+args_buf:       times 512 db 0
 file_size:      dd 0
 file_buf:       times 4096 db 0         ; Read first 4KB for magic detection

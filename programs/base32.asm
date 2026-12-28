@@ -434,5 +434,5 @@ b1:         dd 0
 b2:         dd 0
 b3:         dd 0
 b4:         dd 0
-arg_buf:    times 256 db 0
+arg_buf:    times 512 db 0
 file_buf:   times MAX_FILE db 0

@@ -36,6 +36,7 @@ start:
         mov eax, SYS_PRINT
         mov ebx, msg_err
         int 0x80
+        jmp .fail
 
 .done:
         mov eax, SYS_EXIT
@@ -46,7 +47,12 @@ start:
         mov eax, SYS_PRINT
         mov ebx, msg_usage
         int 0x80
-        jmp .done
+        ; Fall through to .fail
+
+.fail:
+        mov eax, SYS_EXIT
+        mov ebx, 1
+        int 0x80
 
 msg_usage:      db "Usage: touch <filename>", 10, 0
 msg_err:        db "Error: could not create file", 10, 0

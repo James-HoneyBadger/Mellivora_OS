@@ -114,7 +114,7 @@ print_num_padded:
 msg_usage:      db "Usage: nl <filename>", 10, 0
 msg_err:        db "Error: cannot read file", 10, 0
 
-argbuf:         times 256 db 0
+argbuf:         times 512 db 0
 file_len:       dd 0
 line_num:       dd 1
 filebuf:        times BUF_SIZE db 0

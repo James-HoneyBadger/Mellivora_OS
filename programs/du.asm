@@ -184,7 +184,7 @@ suffix_kb:  db "K", 0
 suffix_mb:  db "M", 0
 
 filename:   times 64 db 0
-arg_buf:    times 256 db 0
+arg_buf:    times 512 db 0
 stat_buf:   times 64 db 0
 total_size: dd 0
 dirent_buf: times 300 db 0

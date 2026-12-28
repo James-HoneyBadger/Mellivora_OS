@@ -211,6 +211,13 @@ void *realloc(void *ptr, u32 size)
  * one internal hook between the heap's exit and the handler table. */
 void mv_run_atexit(void);
 
+void _exit(int status)
+{
+    mv_exit(status);
+    for (;;)
+        ;
+}
+
 void exit(int status)
 {
     mv_run_atexit();

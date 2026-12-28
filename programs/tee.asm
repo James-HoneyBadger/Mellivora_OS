@@ -154,7 +154,7 @@ msg_no_stdin:   db "Error: No stdin input available", 0x0A, 0
 msg_read_err:   db "Error: Cannot read input file", 0x0A, 0
 msg_write_err:  db "Error: Cannot write output file", 0x0A, 0
 
-args_buf:       times 256 db 0
+args_buf:       times 512 db 0
 in_filename:    times 128 db 0
 out_filename:   times 128 db 0
 file_size:      dd 0

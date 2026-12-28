@@ -12,11 +12,7 @@
 
 #include <mv/types.h>
 
-typedef i32 pid_t;
-typedef u32 uid_t;
-typedef u32 gid_t;
-typedef i32 ssize_t;
-typedef i32 off_t;
+#include <sys/types.h>
 
 #define STDIN_FILENO    0
 #define STDOUT_FILENO   1
@@ -34,6 +30,7 @@ typedef i32 off_t;
 ssize_t read(int fd, void *buf, unsigned count);
 ssize_t write(int fd, const void *buf, unsigned count);
 int close(int fd);
+void _exit(int status) __attribute__((noreturn));
 off_t lseek(int fd, off_t offset, int whence);
 
 int dup(int fd);

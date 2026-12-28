@@ -342,7 +342,7 @@ b64_table:  db "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/
 
 decode_mode: db 0
 filename:    times 64 db 0
-arg_buf:     times 256 db 0
+arg_buf:     times 512 db 0
 file_len:    dd 0
 out_len:     dd 0
 file_buf:    times MAX_FILE db 0

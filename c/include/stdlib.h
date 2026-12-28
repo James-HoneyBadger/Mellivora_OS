@@ -9,14 +9,16 @@
  * a directory listing in whatever order its entries sit in, and a utility that
  * sorts it wants a stable order it can test for.
  *
- * `getenv` reads the shell's variables through SYS_GETENV; `setenv` is not here
- * because a program cannot change its parent's environment - the shell owns it
- * (docs/POSIX.md).
+ * getenv reads inherited shell variables; setenv/unsetenv maintain a local
+ * overlay without changing the shell. Child inheritance is not yet implemented.
  */
 #ifndef ESTDLIB_H
 #define ESTDLIB_H
 
 #include <stddef.h>
+#define MB_CUR_MAX 1 /* C locale only */
+size_t mbstowcs(wchar_t *, const char *, size_t);
+size_t wcstombs(char *, const wchar_t *, size_t);
 #include <mv/types.h>
 
 void  *malloc(size_t size);
@@ -57,5 +59,7 @@ int  rand(void);
 void srand(unsigned seed);
 
 char *getenv(const char *name);
+int setenv(const char *,const char *,int);
+int unsetenv(const char *);
 
 #endif /* ESTDLIB_H */

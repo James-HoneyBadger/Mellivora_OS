@@ -135,10 +135,11 @@ def main() -> int:
           any("library includes" in e and str(libraries - 1) in e and str(libraries) in e for e in errors),
           "; ".join(errors))
 
+    syscalls = checker.syscall_count(ROOT)
     errors = mutate(checker, "syscall count", [
-        ("README.md", "210 syscalls", "209 syscalls")])
+        ("README.md", f"{syscalls} syscalls", f"{syscalls - 1} syscalls")])
     check("a stale syscall count is refused",
-          any("syscall count" in e and "209" in e for e in errors),
+          any("syscall count" in e and str(syscalls - 1) in e for e in errors),
           "; ".join(errors))
 
     errors = mutate(checker, "absent claim", [

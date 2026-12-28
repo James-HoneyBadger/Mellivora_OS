@@ -45,6 +45,7 @@ rejects drift between its evidence and the roadmap.
 | [NETWORK.md](NETWORK.md) | Socket objects, stack contracts, shares, RPC, remote administration | M7 | net suite, share mount case |
 | [MEDIA.md](MEDIA.md) | Audio graph, video, USB classes, print spooler | M8 | media suite |
 | [SHELL.md](SHELL.md) | Shell namespace, associations, drag and drop, clipboard, notifications | M6 | desktop suite |
+| [PRISM.md](PRISM.md) | HB Prism opt-in local windowing session and client ABI (16.5 foundation) | 16.5 | `prism_test`, runtime Prism cases |
 | [RELIABILITY.md](RELIABILITY.md) | Dumps, safe mode, recovery console, restore points, tracing, watchdogs | M9 | fault containment, 24 h soak |
 | [ECOSYSTEM.md](ECOSYSTEM.md) | Packaging, registration, dependencies, SDK, ABI stability | M10 | package suite, SDK samples |
 
@@ -62,7 +63,7 @@ named.
 | Kernel virtual space | ~2 MB image window at 1 MB, 8 MB reserve | 1 GiB at `0xC0000000`: image, heaps, page tables, cache | M1 |
 | User virtual space | ~1 MB program window plus a demand zone from the top of RAM to 1 GB | 3 GiB per process, ASLR across the whole range | M1 |
 | Physical memory | 512 MB tested; frames only below 512 MB, all of it identity-mapped | 64 GiB via PAE, PFN database over all of it | M2 |
-| Syscalls | 210, flat: 0–186 legacy, 187–203 the executive and interfaces, 204–209 thread calls (frozen by number) | The same 187 as a compatibility layer forever, plus typed groups beyond 512 | M1 |
+| Syscalls | 211, flat: 0–186 legacy, 187–203 the executive and interfaces, 204–209 thread calls, 210 HB Prism client ABI (frozen by number) | The same 187 as a compatibility layer forever, plus typed groups beyond 512 | M1 |
 | Names | 63 bytes, 8-bit | 255 UTF-16 code units, resolved case-insensitively for the Windows-facing namespace | M1 |
 | Directory entries | 455 per directory, root or subdirectory | 65 535 per directory, B+tree directories | M3 |
 | File size | 32-bit block numbers, 2 GB volume | 2^63 bytes per file, 2^62 bytes per volume, 64-bit block numbers | M3 |

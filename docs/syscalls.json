@@ -1,7 +1,7 @@
 {
   "generated_from": "programs/syscalls.inc",
-  "syscall_count": 210,
-  "highest_syscall_number": 209,
+  "syscall_count": 212,
+  "highest_syscall_number": 211,
   "syscalls": [
     {
       "name": "SYS_EXIT",
@@ -1052,6 +1052,16 @@
       "name": "SYS_TESTCANCEL",
       "number": 209,
       "summary": "testcancel() -> 1 and the request is cleared, or 0"
+    },
+    {
+      "name": "SYS_PRISM",
+      "number": 210,
+      "summary": "HB Prism client ABI"
+    },
+    {
+      "name": "SYS_READDIR_PATH",
+      "number": 211,
+      "summary": "EBX=absolute path, ECX=ordinal, EDX=name, ESI=capacity, EDI=path bytes"
     }
   ]
 }

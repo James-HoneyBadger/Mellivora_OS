@@ -1310,7 +1310,44 @@ Burrows is archived in Experiment/Burrows. Desktop syscall numbers remain reserv
 
 ---
 
+## HB Prism client ABI (16.5)
+
+HB Prism is an opt-in local windowing session started explicitly with the
+`startprism` shell command (the bundled `prism` program owns the session and
+returns to HB Lair on ESC or q). It is not a desktop and is never auto-started.
+Clients use `SYS_PRISM` (210) through `programs/lib/prism.inc`:
+
+```nasm
+%include "syscalls.inc"
+%include "lib/prism.inc"
+
+        ; create a 240x120 window at content origin (460, 380)
+        mov dword [req + PRISM_WQ_X], 460
+        mov dword [req + PRISM_WQ_Y], 380
+        mov dword [req + PRISM_WQ_W], 240
+        mov dword [req + PRISM_WQ_H], 120
+        mov dword [req + PRISM_WQ_TITLE], title
+        mov dword [req + PRISM_WQ_FLAGS], 0
+        mov ecx, req
+        call prism_window_create      ; EAX=window id, EDX=status
+        test eax, eax
+        js .no_session
+```
+
+v1 supports one session, four windows (64x48 up to 640x480), opaque fill,
+8x16 text, metadata read-back, a composited frame with the mouse pointer, and
+key delivery to the session owner. Client input routing, window move/resize,
+z-order, multiple sessions and network display are not part of v1. Full ABI,
+errors, structures and conformance are in [spec/PRISM.md](spec/PRISM.md).
+
+---
+
 ## Building Assembly Programs
+
+The in-guest `asm` command is an instruction encoder (`asm nop` prints `90`),
+not a file assembler; `mkprog <name>` writes an assembly template intended for
+the host NASM toolchain below. For an in-guest edit-build-run loop use
+`mkprog -c <name>` and `tcc <name>.c`.
 
 ### Single Program
 
@@ -1377,10 +1414,31 @@ int main() {
 }
 
 Lair:/> tcc hello.c
-Compiling hello.c...
+Compiling: hello.c -> hello.bin
+Success! Output: 123 bytes
 Running...
 Hello from C!
 ```
+
+`tcc hello.c` is the compile-and-run form: the output is written beside the
+source as `hello.bin` and executed in place, so its exit returns to the shell.
+The two-argument form `tcc source.c output` writes the binary and does not run
+it (the `/samples/tcc_build.bat` sample uses that form).
+
+To start a new program from inside the guest:
+
+```text
+Lair:/> mkprog -c hello
+wrote hello.c
+edit it, then run: tcc hello.c
+Lair:/> tcc hello.c
+Running...
+Hello from hello!
+```
+
+`mkprog <name>` still writes an assembly skeleton (`<name>.asm`). That template
+is built with the host NASM toolchain: the in-guest `asm` command encodes single
+instructions for teaching and is not a program assembler.
 
 ### Available Functions
 
@@ -1648,7 +1706,7 @@ newline_str: db 10, 0
 
 ## Complete Syscall Table
 
-Quick reference for all 210 syscalls. See `programs/syscalls.inc` for the authoritative list.
+Quick reference for all 211 syscalls. See `programs/syscalls.inc` for the authoritative list.
 
 | # | Name | EBX | ECX | EDX | Returns |
 | --- | --- | --- | --- | --- | --- |
@@ -1834,3 +1892,4 @@ Quick reference for all 210 syscalls. See `programs/syscalls.inc` for the author
 | 179 | TCDRAIN | fd | — | — | 0 |
 | 180 | TCFLUSH | fd | queue | — | 0 |
 | 181 | GETERRNO | — | — | — | per-task errno |
+| 210 | PRISM | opcode | op arg1 | op arg2 | EAX=result, EDX=status; see spec/PRISM.md |

@@ -612,9 +612,11 @@ assemble_line:
         mov ebx, size_prefix
         int 0x80
         mov eax, [out_len]
+        mov edi, num_buf
         call math_int_to_str
-        mov ebx, eax
+        mov byte [num_buf + ecx], 0
         mov eax, SYS_PRINT
+        mov ebx, num_buf
         int 0x80
         mov eax, SYS_PRINT
         mov ebx, size_suffix
@@ -923,7 +925,8 @@ rn_edi: db "EDI", 0
 reg_names:      dd rn_eax, rn_ecx, rn_edx, rn_ebx, rn_esp, rn_ebp, rn_esi, rn_edi
 
 ; BSS
-input_buf:      times 128 db 0
+input_buf:      times 512 db 0
+num_buf:        times 16 db 0
 mnemonic_buf:   times 16 db 0
 reg_buf:        times 4 db 0
 operand_ptr:    dd 0

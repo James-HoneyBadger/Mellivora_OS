@@ -298,7 +298,7 @@ msg_usage:      db "Usage: diff FILE1 FILE2", 10, 0
 msg_err:        db "diff: cannot open file", 10, 0
 
 section .bss
-args_buf:       resb 256
+args_buf:       resb 512
 file1_name:     resd 1
 file2_name:     resd 1
 file1_size:     resd 1

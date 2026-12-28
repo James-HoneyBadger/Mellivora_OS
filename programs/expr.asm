@@ -166,4 +166,4 @@ divz_str:   db "Error: division by zero", 10, 0
 operand_a:  dd 0
 operand_b:  dd 0
 operator:   db 0
-arg_buf:    times 256 db 0
+arg_buf:    times 512 db 0

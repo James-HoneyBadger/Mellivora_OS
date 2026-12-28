@@ -1,5 +1,30 @@
 # Mellivora OS - Changelog
 
+## v16.5.0 - HB Prism foundation and native development toolbox
+
+- Add HB Prism, an opt-in local windowing session launched only by `startprism`.
+  The bundled `prism` host owns an 800x600x32 VBE session and exits on ESC or
+  `q` back to HB Lair, restoring text mode on normal exit, error or task death.
+- Add the versioned `SYS_PRISM` (210) client ABI: ABI query, session lifecycle,
+  bounded window table with kernel-owned back buffers, validated create,
+  destroy, info, fill and text calls, compositor pump and mouse pointer.
+- Reuse the existing display engine, VBE shadow buffer, PS/2 keyboard, mouse
+  driver and scheduler identity. Burrows stays archived; desktop-only ABI slots
+  (38, 57, 58, 59, 135-139) remain reserved and unsupported.
+- Document supported Prism v1 capabilities and explicit limitations in
+  `docs/spec/PRISM.md`; client input routing, move/resize, z-order, multiple
+  sessions and network display are not claimed.
+- Native development toolbox: `tcc <source.c>` now implements the documented
+  compile-and-run form (writes `<source>.bin` and executes it in place; the
+  two-argument form still writes an explicit output without running).
+- `mkprog -c <name>` writes a C starter for that loop (`mkprog -c x` then
+  `tcc x.c`), and the assembly template's hint now names host NASM instead of
+  the in-guest instruction encoder.
+- Fix the in-guest `asm` single-shot display path, which passed a stale buffer
+  pointer to `math_int_to_str` and killed the task after every instruction.
+- Keep HBFS v3/v4, recovery/journal checks, release tags and the CLI-first
+  default unchanged.
+
 ## v16.0.1 - HBFS recovery and USB reliability
 
 - Refuse allocation and boot settings writes while HBFS ownership is untrusted.

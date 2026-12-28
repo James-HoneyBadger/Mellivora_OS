@@ -201,7 +201,7 @@ msg_line:       db ", line ", 0
 msg_eof:        db "cmp: EOF on ", 0
 msg_eof2:       db " after byte ", 0
 
-argbuf:         times 256 db 0
+argbuf:         times 512 db 0
 file1:          times 128 db 0
 file2:          times 128 db 0
 len1:           dd 0

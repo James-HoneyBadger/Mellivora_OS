@@ -465,7 +465,7 @@ Mellivora_OS/
 ├── kernel.asm              Kernel entry and include graph (main file + 26 include modules)
 ├── Makefile                Build system
 ├── populate.py             HBFS image populator with subdirectory support
-├── CHANGELOG.md            Version history (tree version: v16.0.1)
+├── CHANGELOG.md            Version history (tree version: v16.5.0)
 ├── README.md               Project overview
 │
 ├── programs/               User-space assembly programs (~235 sources total)

@@ -217,7 +217,7 @@ msg_not_found: db "File not found.", 0x0A, 0
 ;---------------------------------------
 ; BSS
 ;---------------------------------------
-arg_buf:   times 256 db 0
+arg_buf:   times 512 db 0
 file_buf:  times 65536 db 0
 row_num:   dd 0
 col_num:   dd 0

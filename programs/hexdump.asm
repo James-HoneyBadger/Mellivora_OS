@@ -253,6 +253,6 @@ msg_bytes:      db " bytes)", 0x0A, 0
 sep_colon:      db ": ", 0
 sep_bar:        db " |", 0
 spaces_3:       db "   ", 0
-args_buf:       times 256 db 0
+args_buf:       times 512 db 0
 file_size:      dd 0
 file_buffer:    times 32768 db 0

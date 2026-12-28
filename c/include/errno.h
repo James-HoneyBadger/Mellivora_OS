@@ -44,6 +44,7 @@
 #define EROFS       30      /* Read-only filesystem */
 #define EPIPE       32      /* Broken pipe */
 #define ERANGE      34      /* Result too large */
+#define EILSEQ      84      /* Invalid multibyte sequence */
 #define ENOSYS      38      /* Function not implemented */
 #define ENOTSUP     95      /* Operation not supported */
 

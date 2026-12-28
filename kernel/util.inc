@@ -1612,7 +1612,9 @@ fd_close:
         ; Find directory entry by matching start_block
         call hbfs_load_root_dir
         mov edi, hbfs_dir_buf
+        push edx                        ; preserve final file size across DIV
         call hbfs_get_max_entries
+        pop edx
         mov ecx, eax
 .fcl_scan:
         cmp byte [edi + DIRENT_TYPE], FTYPE_FREE

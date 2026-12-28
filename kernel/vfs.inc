@@ -855,15 +855,27 @@ vfs_hbfs_stat:
 .vhbs_stat: dd 0
 
 vfs_hbfs_mkdir:
-        ; EBX=path -> EAX=0/-1
+        ; Resolve the parent exactly as the shell's mkdir does. Never pass
+        ; a slash-containing absolute path to the raw HBFS entry creator.
         push esi
         mov esi, ebx
+        call path_split
+        cmp byte [path_base_buf], 0
+        je .vhm_fail
+        call path_enter
+        test eax, eax
+        jnz .vhm_fail
+        mov esi, path_base_buf
         call hbfs_mkdir
-        pop esi
+        pushfd
+        call path_leave
+        popfd
         jc .vhm_fail
+        pop esi
         xor eax, eax
         ret
 .vhm_fail:
+        pop esi
         mov eax, -1
         ret
 

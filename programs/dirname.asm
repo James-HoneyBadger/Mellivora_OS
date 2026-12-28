@@ -71,7 +71,8 @@ start:
 
 .done:
         mov eax, SYS_EXIT
+        xor ebx, ebx
         int 0x80
 
 section .bss
-args_buf:       resb 256
+args_buf:       resb 512
