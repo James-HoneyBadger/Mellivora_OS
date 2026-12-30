@@ -2,7 +2,7 @@
 
 # Mellivora/OS 16.0.1
 
-[Project Wiki](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/wiki)
+[Project Wiki](https://github.com/James-HoneyBadger/Mellivora_OS/wiki)
 
 An independent hobby operating system for 32-bit BIOS-compatible x86 PCs,
 written in assembly and freestanding C. It includes the HB Lair shell,
@@ -11,7 +11,7 @@ Version 16 is command-line oriented; Burrows is archived, not shipped.
 
 [Start here: User guide](docs/USER_GUIDE.md) | [Technical guide](docs/TECHNICAL_REFERENCE.md) | [Installation](docs/INSTALL.md) | [Tutorial](docs/TUTORIAL.md)
 
-[Release downloads](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases) | [16.0.1 release notes](docs/release-16/RELEASE-16.0.1.md) | [Known issues](docs/KNOWN_ISSUES.md)
+[Release downloads](https://github.com/James-HoneyBadger/Mellivora_OS/releases) | [16.0.1 release notes](docs/release-16/RELEASE-16.0.1.md) | [Known issues](docs/KNOWN_ISSUES.md)
 
 Try Mellivora in a fresh BIOS x86 virtual machine using QEMU. The project
 uses a Debian x86/KVM test host. Physical PC boot and installation
@@ -27,11 +27,11 @@ The source tree provides 210 syscalls, 133 built-in shell commands,
 16 reusable `.inc` libraries and 44 source files in the sample collection.
 
 Source history: v1.0 → v16.0.1. Previous published version:
-[v16.0.0](https://github.com/HoneyBadgerUniverseLLC/Mellivora_OS/releases/tag/v16.0.0).
+[v16.0.0](https://github.com/James-HoneyBadger/Mellivora_OS/releases/tag/v16.0.0).
 
 Original Mellivora/OS code is [GPL-3.0-only](LICENSE). Earlier MIT grants and third-party licenses remain in effect; see [legacy license](LICENSE-MIT-LEGACY). The independent TesseraGrid code and HB PILOT core retain the terms recorded in [universal app notices](c/prog/universal/NOTICE.md); bundled libsodium retains its [ISC license](c/crypto/libsodium/LICENSE).
 
-Maintained by Honey Badger Universe LLC. Existing copyright, license grants and third-party notices remain in effect.
+Maintained by James Temple as a personal project. Existing copyright, license grants and third-party notices remain in effect.
 
 ## Community
 
